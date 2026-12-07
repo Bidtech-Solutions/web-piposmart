@@ -1,0 +1,165 @@
+# ============================================================================
+# Piposmart — PRODUCTION (VPS KVM 4, behind Traefik)
+#
+# Uploaded to the VPS by GitHub Actions together with a generated .env.
+# Images are built in CI and pulled from GHCR — nothing is built on the server.
+#
+#   web.piposmart.com/api/*  -> backend  (Go, :8080)
+#   web.piposmart.com/*      -> frontend (Next.js, :3000)
+#   PostgreSQL & RustFS      -> internal network only (no public ports)
+#
+# The project name is pinned so volume names never change between deploys
+# (piposmart_pg_data, piposmart_rustfs_data, ...).
+# ============================================================================
+name: piposmart
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: piposmart-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+      TZ: Asia/Jakarta
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 1g }
+    logging: *logging
+
+  # One-shot job, run by CI before `up`:  docker compose --profile init run --rm rustfs-init
+  # (kept out of `up` so `--wait` doesn't trip over an exited container)
+  rustfs-init:
+    image: alpine:3.21
+    profiles: ["init"]
+    command: ["sh", "-c", "chown -R 10001:10001 /data /logs"]
+    volumes:
+      - rustfs_data:/data
+      - rustfs_logs:/logs
+    network_mode: none
+
+  rustfs:
+    image: ${RUSTFS_IMAGE:-rustfs/rustfs:latest}
+    container_name: piposmart-rustfs
+    restart: unless-stopped
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?RUSTFS_ACCESS_KEY is required}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?RUSTFS_SECRET_KEY is required}
+      RUSTFS_OBS_LOG_DIRECTORY: /logs
+    # Console only reachable from the VPS itself — use an SSH tunnel:
+    #   ssh -L 19001:127.0.0.1:19001 root@<vps>  then open http://localhost:19001
+    ports:
+      - "127.0.0.1:${RUSTFS_CONSOLE_HOST_PORT:-19001}:9001"
+    volumes:
+      - rustfs_data:/data
+      - rustfs_logs:/logs
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/health >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 1g }
+    logging: *logging
+
+  backend:
+    image: ${BACKEND_IMAGE:?BACKEND_IMAGE is required}:${IMAGE_TAG:-latest}
+    container_name: piposmart-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+    environment:
+      APP_ENV: production
+      PORT: 8080
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_NAME: ${POSTGRES_DB}
+      DB_SSLMODE: disable
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      JWT_TTL: ${JWT_TTL:-24h}
+      CORS_ORIGINS: https://${APP_DOMAIN}
+      S3_ENDPOINT: rustfs:9000
+      S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
+      S3_SECRET_KEY: ${RUSTFS_SECRET_KEY}
+      S3_BUCKET: ${S3_BUCKET:-piposmart}
+      S3_USE_SSL: "false"
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    networks: [internal, traefik]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_NETWORK}
+      - traefik.http.routers.piposmart-api.rule=Host(`${APP_DOMAIN}`) && PathPrefix(`/api`)
+      - traefik.http.routers.piposmart-api.priority=100
+      - traefik.http.routers.piposmart-api.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.piposmart-api.tls=true
+      - traefik.http.routers.piposmart-api.tls.certresolver=${TRAEFIK_CERTRESOLVER}
+      - traefik.http.services.piposmart-api.loadbalancer.server.port=8080
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 512m }
+    logging: *logging
+
+  frontend:
+    image: ${FRONTEND_IMAGE:?FRONTEND_IMAGE is required}:${IMAGE_TAG:-latest}
+    container_name: piposmart-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      API_INTERNAL_URL: http://backend:8080
+      SITE_URL: https://${APP_DOMAIN}
+    networks: [internal, traefik]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_NETWORK}
+      - traefik.http.routers.piposmart-web.rule=Host(`${APP_DOMAIN}`)
+      - traefik.http.routers.piposmart-web.priority=10
+      - traefik.http.routers.piposmart-web.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.piposmart-web.tls=true
+      - traefik.http.routers.piposmart-web.tls.certresolver=${TRAEFIK_CERTRESOLVER}
+      - traefik.http.services.piposmart-web.loadbalancer.server.port=3000
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 768m }
+    logging: *logging
+
+networks:
+  internal:
+    name: piposmart-internal
+  traefik:
+    name: ${TRAEFIK_NETWORK:?TRAEFIK_NETWORK is required}
+    external: true
+
+volumes:
+  pg_data:
+  rustfs_data:
+  rustfs_logs:
