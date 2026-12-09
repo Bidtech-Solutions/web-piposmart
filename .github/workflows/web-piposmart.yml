@@ -33,7 +33,7 @@ env:
   APP_DOMAIN: web.piposmart.com
   DEPLOY_PATH: /opt/piposmart
   # Must match the existing Traefik setup on the KVM 4 VPS
-  TRAEFIK_NETWORK: traefik
+  TRAEFIK_NETWORK: traefik-network
   TRAEFIK_ENTRYPOINT: websecure
   TRAEFIK_CERTRESOLVER: letsencrypt
 

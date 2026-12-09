@@ -151,7 +151,7 @@ Nilai secret tidak boleh mengandung tanda kutip tunggal `'`. Gunakan output `ope
 
 ### Konfigurasi non-rahasia (di `env:` workflow)
 
-`APP_DOMAIN=web.piposmart.com`, `DEPLOY_PATH=/opt/piposmart`, `TRAEFIK_NETWORK=traefik`,
+`APP_DOMAIN=web.piposmart.com`, `DEPLOY_PATH=/opt/piposmart`, `TRAEFIK_NETWORK=traefik-network`,
 `TRAEFIK_ENTRYPOINT=websecure`, `TRAEFIK_CERTRESOLVER=letsencrypt` — **samakan dengan setup Traefik
 yang sudah ada di VPS** (`docker network ls`, cek static config Traefik untuk nama entrypoint & certresolver).
 
