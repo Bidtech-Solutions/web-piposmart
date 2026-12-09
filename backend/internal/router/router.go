@@ -30,15 +30,24 @@ func New(cfg *config.Config, h *handlers.Handler) *gin.Engine {
 		v1.POST("/auth/login", h.Login)
 		v1.GET("/posts", h.ListPublishedPosts)
 		v1.GET("/posts/:slug", h.GetPublishedPost)
+		v1.POST("/posts/:slug/view", h.TrackPostView)
+		v1.GET("/posts/:slug/comments", h.ListPostComments)
+		v1.POST("/posts/:slug/comments", h.CreatePostComment)
 		v1.GET("/media/*key", h.ServeMedia)
+		v1.GET("/devices", h.ListPublicDevices)
+		v1.POST("/inquiries", h.CreateInquiry)
 	}
 
-	authed := v1.Group("", middleware.RequireAuth(h.JWT))
+	authed := v1.Group("", middleware.RequireAuth(h.JWT, h.DB))
 	authed.GET("/auth/me", h.Me)
+	authed.POST("/auth/logout", h.Logout)
 
 	admin := authed.Group("/admin", middleware.RequireRole(models.RoleAdmin, models.RoleEditor))
 	{
+		admin.GET("/stats", h.AdminStats)
+
 		admin.GET("/posts", h.AdminListPosts)
+		admin.GET("/posts/:id", h.AdminGetPost)
 		admin.POST("/posts", h.CreatePost)
 		admin.PUT("/posts/:id", h.UpdatePost)
 		admin.DELETE("/posts/:id", h.DeletePost)
@@ -46,6 +55,18 @@ func New(cfg *config.Config, h *handlers.Handler) *gin.Engine {
 		admin.GET("/media", h.AdminListMedia)
 		admin.POST("/media", h.UploadMedia)
 		admin.DELETE("/media/:id", middleware.RequireRole(models.RoleAdmin), h.DeleteMedia)
+
+		admin.GET("/inquiries", h.AdminListInquiries)
+		admin.DELETE("/inquiries/:id", middleware.RequireRole(models.RoleAdmin), h.DeleteInquiry)
+
+		admin.GET("/comments", h.AdminListComments)
+		admin.PUT("/comments/:id", h.AdminUpdateComment)
+		admin.DELETE("/comments/:id", middleware.RequireRole(models.RoleAdmin), h.DeleteComment)
+
+		admin.GET("/devices", h.AdminListDevices)
+		admin.POST("/devices", h.CreateDevice)
+		admin.PUT("/devices/:id", h.UpdateDevice)
+		admin.DELETE("/devices/:id", h.DeleteDevice)
 	}
 
 	return r

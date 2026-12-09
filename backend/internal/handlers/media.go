@@ -102,13 +102,18 @@ func (h *Handler) ServeMedia(c *gin.Context) {
 	c.DataFromReader(http.StatusOK, info.Size, info.ContentType, obj, nil)
 }
 
-// AdminListMedia — auth: GET /api/v1/admin/media
+// AdminListMedia — auth: GET /api/v1/admin/media?q=&page=1&limit=10
 func (h *Handler) AdminListMedia(c *gin.Context) {
 	page, limit := pagination(c)
+	q := h.DB.Model(&models.Media{})
+	if search := strings.TrimSpace(c.Query("q")); search != "" {
+		like := "%" + strings.ToLower(search) + "%"
+		q = q.Where("LOWER(file_name) LIKE ?", like)
+	}
 	var total int64
-	h.DB.Model(&models.Media{}).Count(&total)
+	q.Count(&total)
 	var items []models.Media
-	h.DB.Order("created_at DESC").Offset((page - 1) * limit).Limit(limit).Find(&items)
+	q.Order("created_at DESC").Offset((page - 1) * limit).Limit(limit).Find(&items)
 	c.JSON(http.StatusOK, gin.H{"data": items, "page": page, "limit": limit, "total": total})
 }
 
