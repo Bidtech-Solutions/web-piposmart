@@ -5,6 +5,7 @@
 #   push to main      -> lint/test -> build & push changed images to GHCR
 #                        -> upload docker-compose.prod.yml + generated .env to VPS
 #                        -> docker compose pull && up -d --wait
+#                        -> bootstrap initial media, articles & devices (when empty)
 #   workflow_dispatch -> rebuild both images and redeploy
 #
 # Only the part that changed is rebuilt (backend/ or frontend/).
@@ -59,6 +60,7 @@ jobs:
             infra:
               - 'docker-compose.prod.yml'
               - '.github/workflows/web-piposmart.yml'
+              - 'scripts/import-site-content.mjs'
       - id: prefix
         # GHCR image names must be lowercase
         run: echo "value=${REGISTRY}/${GITHUB_REPOSITORY_OWNER,,}/piposmart" >> "$GITHUB_OUTPUT"
@@ -261,3 +263,21 @@ jobs:
             $COMPOSE up -d --remove-orphans --wait --wait-timeout 300
             $COMPOSE ps
             docker image prune -f
+
+      - name: Setup Node.js for initial content bootstrap
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Bootstrap initial media, articles & devices
+        env:
+          APP_DOMAIN: ${{ env.APP_DOMAIN }}
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ADMIN_EMAIL" ] || [ -z "$ADMIN_PASSWORD" ]; then
+            echo "::notice::ADMIN_EMAIL atau ADMIN_PASSWORD belum diset di GitHub Secrets — bootstrap konten awal dilewati."
+            exit 0
+          fi
+          node scripts/import-site-content.mjs --api="https://${APP_DOMAIN}" --bootstrap --wait-health

@@ -120,7 +120,13 @@ Workflow `.github/workflows/web-piposmart.yml`:
    (`ghcr.io/<owner>/piposmart-backend|frontend:latest` + `:sha-<commit>`).
 3. **Deploy** → `.env` dibuat dari GitHub Secrets, lalu `docker-compose.prod.yml` + `.env` di-upload ke
    `/opt/piposmart` di VPS, kemudian `docker compose pull` → `up -d --wait`.
-4. **Run workflow** manual (workflow_dispatch) → build ulang semua & deploy.
+4. **Bootstrap konten awal** → setelah container sehat, runner menjalankan
+   `node scripts/import-site-content.mjs --api="https://${APP_DOMAIN}" --bootstrap --wait-health`
+   menggunakan `ADMIN_EMAIL` & `ADMIN_PASSWORD`. Pada deploy pertama (saat DB & RustFS masih kosong),
+   seluruh gambar aktif website, 9 artikel promo (3 promo beranda), dan 5 perangkat POS
+   otomatis terimpor. Pada deploy berikutnya, modul yang sudah berisi data dilewati sehingga suntingan
+   admin di production tidak pernah tertimpa.
+5. **Run workflow** manual (workflow_dispatch) → build ulang semua & deploy.
 
 > `.env` di VPS **ditimpa setiap deploy**. Jangan edit manual di server — ubah GitHub Secrets lalu re-run.
 
