@@ -199,7 +199,9 @@ jobs:
             case "$2" in *"'"*) echo "::error::$1 must not contain a single quote"; exit 1;; esac
             printf "%s='%s'\n" "$1" "$2" >> .env
           }
-          umask 077
+          # appleboy/scp-action runs inside a Docker container with a different UID,
+          # so .env must be readable on the ephemeral runner; VPS locks it down with chmod 600.
+          umask 022
           : > .env
           put APP_DOMAIN           "$APP_DOMAIN"
           put TRAEFIK_NETWORK      "$TRAEFIK_NETWORK"
