@@ -2,7 +2,9 @@ package handlers
 
 import (
 	"errors"
+	"math"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -25,14 +27,71 @@ func (h *Handler) Login(c *gin.Context) {
 		return
 	}
 
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+	ip := c.ClientIP()
+	pairKey := ip + "|" + email
+
+	if h.IPLimiter != nil {
+		if ok, retry := h.IPLimiter.Allow(ip); !ok {
+			secs := int(math.Ceil(retry.Seconds()))
+			c.Header("Retry-After", strconv.Itoa(secs))
+			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
+				"error":       "too many login attempts, please try again later",
+				"retry_after": secs,
+			})
+			return
+		}
+	}
+	if h.LoginLimiter != nil {
+		if ok, retry := h.LoginLimiter.Allow(pairKey); !ok {
+			secs := int(math.Ceil(retry.Seconds()))
+			c.Header("Retry-After", strconv.Itoa(secs))
+			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
+				"error":       "too many login attempts, please try again later",
+				"retry_after": secs,
+			})
+			return
+		}
+	}
+
 	var user models.User
-	err := h.DB.Where("email = ?", strings.ToLower(strings.TrimSpace(req.Email))).First(&user).Error
-	if err != nil || !auth.CheckPassword(user.PasswordHash, req.Password) {
+	err := h.DB.Where("email = ?", email).First(&user).Error
+	if err != nil {
+		// Equalize timing even when the email does not exist.
+		auth.CheckPassword(auth.DummyPasswordHash(), req.Password)
+		if h.LoginLimiter != nil {
+			h.LoginLimiter.RecordFailure(pairKey)
+		}
+		if h.IPLimiter != nil {
+			h.IPLimiter.RecordFailure(ip)
+		}
 		respondError(c, http.StatusUnauthorized, "invalid email or password")
 		return
 	}
 
-	token, err := h.JWT.Generate(user.ID, user.Role)
+	if !auth.CheckPassword(user.PasswordHash, req.Password) {
+		if h.LoginLimiter != nil {
+			h.LoginLimiter.RecordFailure(pairKey)
+		}
+		if h.IPLimiter != nil {
+			h.IPLimiter.RecordFailure(ip)
+		}
+		respondError(c, http.StatusUnauthorized, "invalid email or password")
+		return
+	}
+
+	if h.LoginLimiter != nil {
+		h.LoginLimiter.Reset(pairKey)
+	}
+	if h.IPLimiter != nil {
+		h.IPLimiter.Reset(ip)
+	}
+
+	version := user.TokenVersion
+	if version == 0 {
+		version = 1
+	}
+	token, err := h.JWT.Generate(user.ID, user.Role, version)
 	if err != nil {
 		respondError(c, http.StatusInternalServerError, "could not create token")
 		return
@@ -42,6 +101,17 @@ func (h *Handler) Login(c *gin.Context) {
 		"expires_in": int(h.JWT.TTL().Seconds()),
 		"user":       user,
 	})
+}
+
+// Logout revokes all active JWTs for the signed-in user by incrementing token_version.
+func (h *Handler) Logout(c *gin.Context) {
+	uid := c.GetUint(middleware.CtxUserID)
+	if err := h.DB.Model(&models.User{}).Where("id = ?", uid).
+		UpdateColumn("token_version", gorm.Expr("token_version + 1")).Error; err != nil {
+		respondError(c, http.StatusInternalServerError, "could not revoke session")
+		return
+	}
+	c.Status(http.StatusNoContent)
 }
 
 func (h *Handler) Me(c *gin.Context) {
