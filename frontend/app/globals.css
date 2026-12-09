@@ -1,21 +1,211 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-  /* TODO(dev): ganti dengan warna brand Piposmart dari design system */
-  --brand: #1e88e5;
+  --background: #f7f8f9;
+  --foreground: #222222;
+  /* Warna dari situs lama (Elementor): merah brand → ungu pada gradien hero. */
+  --brand: #e51418;
+  --brand-dark: #9f0000;
+  --brand-purple: #694c82;
+  --heading-purple: #754a7b;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-brand: var(--brand);
-  --font-sans: var(--font-jakarta);
+  --color-brand-dark: var(--brand-dark);
+  --color-brand-purple: var(--brand-purple);
+  --color-heading: var(--heading-purple);
+  --font-sans: var(--font-roboto);
+  --font-heading: var(--font-poppins);
+  --container-site: 1220px;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-jakarta), system-ui, sans-serif;
+  font-family: var(--font-roboto), system-ui, sans-serif;
+}
+
+/* Teks gradien merah -> ungu (warna brand). Pakai w-fit agar gradien mengikuti lebar teks. */
+@utility text-gradient-brand {
+  background-image: linear-gradient(90deg, var(--brand) 0%, var(--brand-purple) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+/* Link nav: garis bawah muncul dari kiri saat hover/fokus (atau saat menu terbukanya aktif). */
+.nav-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.nav-link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  height: 2px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 200ms ease-out;
+}
+
+.nav-link:hover::after,
+.nav-link:focus-visible::after,
+.nav-link[aria-current="page"]::after,
+.group:hover > * > .nav-link::after,
+.group:has(:focus-visible) > * > .nav-link::after {
+  transform: scaleX(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-link::after {
+    transition: none;
+  }
+}
+
+/* Tinggi bar navigasi; hero memakainya sebagai padding-top agar menyatu dengan header. */
+:root {
+  --nav-h: 5rem;
+}
+
+/* Animasi masuk slide (dipicu data-active pada slide Carousel). Hanya transform + opacity. */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes slide-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-48px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(48px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.reveal {
+  opacity: 0;
+}
+
+[data-active="true"] .reveal-up {
+  animation: rise-in 650ms ease-out var(--reveal-delay, 0ms) both;
+}
+
+[data-active="true"] .reveal-left {
+  animation: slide-in-left 700ms ease-out var(--reveal-delay, 0ms) both;
+}
+
+[data-active="true"] .reveal-right {
+  animation: slide-in-right 700ms ease-out var(--reveal-delay, 0ms) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    opacity: 1;
+  }
+  [data-active="true"] .reveal-up,
+  [data-active="true"] .reveal-left,
+  [data-active="true"] .reveal-right {
+    animation: none;
+  }
+}
+
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  animation: marquee 90s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee {
+    animation: none;
+  }
+}
+
+/* Tipografi konten artikel dari editor TipTap (dipakai di pratinjau admin & halaman publik). */
+.tiptap-content h2 {
+  margin-top: 1.5rem;
+  margin-bottom: 0.5rem;
+  font-family: var(--font-poppins), system-ui, sans-serif;
+  font-size: 1.4rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #111827;
+}
+.tiptap-content h3 {
+  margin-top: 1.25rem;
+  margin-bottom: 0.4rem;
+  font-family: var(--font-poppins), system-ui, sans-serif;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #111827;
+}
+.tiptap-content p {
+  margin-top: 0.65rem;
+  margin-bottom: 0.65rem;
+}
+.tiptap-content ul {
+  margin: 0.75rem 0;
+  list-style-type: disc;
+  padding-left: 1.4rem;
+}
+.tiptap-content ol {
+  margin: 0.75rem 0;
+  list-style-type: decimal;
+  padding-left: 1.4rem;
+}
+.tiptap-content li {
+  margin: 0.25rem 0;
+}
+.tiptap-content blockquote {
+  margin: 1rem 0;
+  border-left: 3px solid var(--brand);
+  padding-left: 1rem;
+  color: #4b5563;
+  font-style: italic;
+}
+.tiptap-content a {
+  color: var(--brand);
+  text-decoration: underline;
+}
+.tiptap-content img {
+  margin: 1rem 0;
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.75rem;
 }

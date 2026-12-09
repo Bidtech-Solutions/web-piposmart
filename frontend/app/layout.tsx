@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import { Poppins, Roboto } from "next/font/google";
 
-import Footer from "@/components/Footer";
-import Header from "@/components/Header";
 import { getI18n } from "@/lib/locale";
 import { site } from "@/lib/site";
 import "./globals.css";
 
-const sans = Plus_Jakarta_Sans({ variable: "--font-jakarta", subsets: ["latin"] });
+const roboto = Roboto({ variable: "--font-roboto", subsets: ["latin"], weight: ["400", "500", "600", "700"] });
+const poppins = Poppins({ variable: "--font-poppins", subsets: ["latin"], weight: ["500", "600", "700"] });
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
@@ -19,14 +18,10 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const { locale, t } = await getI18n();
+  const { locale } = await getI18n();
   return (
-    <html lang={locale} className={`${sans.variable} h-full antialiased`}>
-      <body className="flex min-h-full flex-col">
-        <Header t={t} locale={locale} />
-        <main className="flex-1">{children}</main>
-        <Footer t={t} />
-      </body>
+    <html lang={locale} className={`${roboto.variable} ${poppins.variable} h-full antialiased`}>
+      <body className="flex min-h-full flex-col">{children}</body>
     </html>
   );
 }

@@ -18,7 +18,7 @@ export default function LanguageSwitcher({ current, label }: { current: Locale; 
   }
 
   return (
-    <div className="flex items-center gap-1 text-sm" aria-label={label}>
+    <div role="group" aria-label={label} className="inline-flex h-10 items-center rounded-md border border-white/70 p-0.5 text-sm">
       {LOCALES.map((locale) => (
         <button
           key={locale}
@@ -26,8 +26,8 @@ export default function LanguageSwitcher({ current, label }: { current: Locale; 
           disabled={pending}
           onClick={() => change(locale)}
           aria-pressed={locale === current}
-          className={`rounded px-2 py-1 uppercase transition ${
-            locale === current ? "bg-brand text-white" : "text-gray-600 hover:bg-gray-100"
+          className={`h-full min-w-9 rounded px-2.5 font-semibold uppercase leading-none transition disabled:opacity-70 ${
+            locale === current ? "bg-white text-brand-dark" : "text-white hover:bg-white/15"
           }`}
         >
           {locale}

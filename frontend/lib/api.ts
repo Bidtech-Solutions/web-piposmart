@@ -7,11 +7,18 @@ export type Post = {
   slug: string;
   locale: string;
   title: string;
+  category?: string;
   excerpt: string;
   content: string;
   cover_url: string;
   status: "draft" | "published";
+  views?: number;
+  featured_promo?: boolean;
+  promo_order?: number;
   published_at: string | null;
+  created_at?: string;
+  updated_at?: string;
+  author?: { id: number; name: string; email: string; role: string };
 };
 
 export type Paginated<T> = { data: T[]; page: number; limit: number; total: number };
@@ -40,10 +47,83 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const postsApi = {
-  list: (locale: string, page = 1, limit = 10) =>
-    api<Paginated<Post>>(`/api/v1/posts?locale=${locale}&page=${page}&limit=${limit}`, { cache: "no-store" }),
+  list: (locale: string, page = 1, limit = 10, featuredPromo = false) => {
+    const sp = new URLSearchParams({ locale, page: String(page), limit: String(limit) });
+    if (featuredPromo) sp.set("featured_promo", "true");
+    return api<Paginated<Post>>(`/api/v1/posts?${sp.toString()}`, { cache: "no-store" });
+  },
   get: (slug: string, locale: string) =>
     api<Post>(`/api/v1/posts/${encodeURIComponent(slug)}?locale=${locale}`, { cache: "no-store" }),
+  trackView: (slug: string, locale: string) =>
+    fetch(`/api/v1/posts/${encodeURIComponent(slug)}/view?locale=${encodeURIComponent(locale)}`, { method: "POST" }).catch(() => {}),
+};
+
+export type Device = {
+  id: number;
+  name: string;
+  category: string;
+  price: number;
+  description: string;
+  image_url: string;
+  sort_order: number;
+  active: boolean;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export const devicesApi = {
+  list: () => api<{ data: Device[]; total: number }>("/api/v1/devices", { cache: "no-store" }),
+};
+
+export type ContactInquiryPayload = {
+  source?: "partnership" | "contact" | "trial";
+  name: string;
+  email: string;
+  message: string;
+};
+
+export type ContactInquiry = ContactInquiryPayload & {
+  id: number;
+  created_at: string;
+};
+
+export const inquiriesApi = {
+  create: (payload: ContactInquiryPayload) =>
+    api<ContactInquiry>("/api/v1/inquiries", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+};
+
+export type ArticleComment = {
+  id: number;
+  created_at: string;
+  post_slug: string;
+  parent_id: number | null;
+  author_name: string;
+  author_website: string;
+  content: string;
+  status: "pending" | "approved" | "hidden";
+};
+
+export type CreateCommentPayload = {
+  parent_id?: number | null;
+  author_name: string;
+  author_email: string;
+  author_website?: string;
+  content: string;
+};
+
+export const commentsApi = {
+  list: (slug: string) =>
+    api<{ data: ArticleComment[]; total: number }>(`/api/v1/posts/${encodeURIComponent(slug)}/comments`, {
+      cache: "no-store",
+    }),
+  create: (slug: string, payload: CreateCommentPayload) =>
+    api<ArticleComment>(`/api/v1/posts/${encodeURIComponent(slug)}/comments`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 };
 
 /** Fetch helper that never throws — for non-critical sections of a page. */
