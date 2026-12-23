@@ -137,7 +137,7 @@ export default function ArticleComments({ slug, locale, initialComments, copy }:
                   <div className="flex items-start gap-3.5">
                     <span
                       aria-hidden="true"
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,var(--brand)_0%,var(--brand-purple)_100%)] text-xs font-bold text-white"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-bold text-white"
                     >
                       {initials(comment.author_name)}
                     </span>
