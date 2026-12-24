@@ -18,6 +18,7 @@ type postRequest struct {
 	Slug          string     `json:"slug" binding:"required"`
 	Locale        string     `json:"locale" binding:"omitempty,oneof=id en"`
 	Title         string     `json:"title" binding:"required"`
+	Type          string     `json:"type" binding:"omitempty,oneof=article promo"`
 	Category      string     `json:"category" binding:"max=80"`
 	Excerpt       string     `json:"excerpt"`
 	Content       string     `json:"content"`
@@ -40,6 +41,15 @@ func pagination(c *gin.Context) (page, limit int) {
 	return
 }
 
+// postType membaca ?type=article|promo; nilai lain diabaikan.
+func postType(c *gin.Context) string {
+	switch kind := c.Query("type"); kind {
+	case models.PostTypeArticle, models.PostTypePromo:
+		return kind
+	}
+	return ""
+}
+
 // ListPublishedPosts — public: GET /api/v1/posts?locale=id&page=1&limit=10&featured_promo=true
 func (h *Handler) ListPublishedPosts(c *gin.Context) {
 	page, limit := pagination(c)
@@ -47,6 +57,9 @@ func (h *Handler) ListPublishedPosts(c *gin.Context) {
 		Where("status = ? AND locale = ?", models.PostStatusPublished, c.DefaultQuery("locale", "id"))
 
 	orderBy := "published_at DESC"
+	if kind := postType(c); kind != "" {
+		q = q.Where("type = ?", kind)
+	}
 	if strings.EqualFold(c.Query("featured_promo"), "true") {
 		q = q.Where("featured_promo = ?", true)
 		orderBy = "promo_order ASC, published_at DESC"
@@ -98,6 +111,9 @@ func (h *Handler) AdminListPosts(c *gin.Context) {
 	page, limit := pagination(c)
 	q := h.DB.Model(&models.Post{})
 
+	if kind := postType(c); kind != "" {
+		q = q.Where("type = ?", kind)
+	}
 	if status := strings.TrimSpace(c.Query("status")); status != "" {
 		q = q.Where("status = ?", status)
 	}
@@ -147,6 +163,9 @@ func applyPost(p *models.Post, req postRequest) {
 	p.Excerpt = strings.TrimSpace(req.Excerpt)
 	p.Content = sanitizeArticleHTML(req.Content)
 	p.CoverURL = strings.TrimSpace(req.CoverURL)
+	if req.Type != "" {
+		p.Type = req.Type
+	}
 	if req.Locale != "" {
 		p.Locale = req.Locale
 	}
@@ -175,7 +194,7 @@ func (h *Handler) CreatePost(c *gin.Context) {
 		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	post := models.Post{Locale: "id", Status: models.PostStatusDraft, AuthorID: c.GetUint(middleware.CtxUserID)}
+	post := models.Post{Type: models.PostTypeArticle, Locale: "id", Status: models.PostStatusDraft, AuthorID: c.GetUint(middleware.CtxUserID)}
 	applyPost(&post, req)
 	if err := h.DB.Create(&post).Error; err != nil {
 		respondError(c, http.StatusConflict, "could not create post (slug may already exist)")
