@@ -564,12 +564,42 @@ async function main() {
     await waitForHealth(apiBase);
   }
 
+  if (bootstrap) {
+    try {
+      const [pubPosts, pubDevices] = await Promise.all([
+        apiJson(`${apiBase}/api/v1/posts?locale=id&page=1&limit=1`),
+        apiJson(`${apiBase}/api/v1/devices`),
+      ]);
+      const postCount = pubPosts.total || 0;
+      const deviceCount = pubDevices.total ?? pubDevices.data?.length ?? 0;
+      if (postCount > 0 && deviceCount > 0) {
+        console.log(
+          `\n-> Mode bootstrap: konten publik sudah terisi (${postCount} artikel, ${deviceCount} perangkat), login & impor dilewati.`,
+        );
+        return;
+      }
+    } catch {
+      // Lanjutkan ke login admin bila pengecekan publik gagal.
+    }
+  }
+
   console.log("\n1. Login ke backend admin...");
-  const loginRes = await apiJson(`${apiBase}/api/v1/auth/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password }),
-  });
+  let loginRes;
+  try {
+    loginRes = await apiJson(`${apiBase}/api/v1/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    });
+  } catch (err) {
+    if (bootstrap && String(err?.message || "").includes("HTTP 401")) {
+      console.warn(
+        "::warning::Bootstrap konten awal dilewati karena login admin ditolak (HTTP 401). Samakan ADMIN_EMAIL & ADMIN_PASSWORD di GitHub Secrets dengan akun admin di database VPS.",
+      );
+      return;
+    }
+    throw err;
+  }
   const token = loginRes.token;
 
   console.log("2. Memeriksa Galeri Media yang sudah ada...");

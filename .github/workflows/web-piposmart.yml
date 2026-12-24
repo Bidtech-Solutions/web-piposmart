@@ -30,7 +30,6 @@ permissions:
 
 env:
   REGISTRY: ghcr.io
-  APP_DOMAIN: web.piposmart.com
   DEPLOY_PATH: /opt/piposmart
   # Must match the existing Traefik setup on the KVM 4 VPS
   TRAEFIK_NETWORK: traefik-network
@@ -169,7 +168,9 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: production
-      url: https://web.piposmart.com
+      url: https://${{ vars.APP_DOMAIN || 'piposmart.com' }}
+    env:
+      APP_DOMAIN: ${{ vars.APP_DOMAIN || 'piposmart.com' }}
     permissions:
       contents: read
       packages: read

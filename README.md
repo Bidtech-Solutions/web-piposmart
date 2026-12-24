@@ -149,13 +149,12 @@ Workflow `.github/workflows/web-piposmart.yml`:
 
 Nilai secret tidak boleh mengandung tanda kutip tunggal `'`. Gunakan output `openssl rand -hex`.
 
-### Konfigurasi non-rahasia (di `env:` workflow)
+### Konfigurasi non-rahasia (GitHub Variables & `env:` workflow)
 
-`APP_DOMAIN=web.piposmart.com`, `DEPLOY_PATH=/opt/piposmart`, `TRAEFIK_NETWORK=traefik-network`,
-`TRAEFIK_ENTRYPOINT=websecure`, `TRAEFIK_CERTRESOLVER=letsencrypt` — **samakan dengan setup Traefik
-yang sudah ada di VPS** (`docker network ls`, cek static config Traefik untuk nama entrypoint & certresolver).
-
-Saat pindah ke domain utama: ubah `APP_DOMAIN` di workflow → `piposmart.com` (dan tambahkan redirect `www`).
+- GitHub Variable (Repository atau Environment `production`): `APP_DOMAIN` (default bila belum diset: `piposmart.com`).
+- Di `env:` workflow [`.github/workflows/web-piposmart.yml`](.github/workflows/web-piposmart.yml): `DEPLOY_PATH=/opt/piposmart`, `TRAEFIK_NETWORK=traefik-network`,
+  `TRAEFIK_ENTRYPOINT=websecure`, `TRAEFIK_CERTRESOLVER=letsencrypt` — **samakan dengan setup Traefik
+  yang sudah ada di VPS** (`docker network ls`, cek static config Traefik untuk nama entrypoint & certresolver).
 
 ## Operasional di VPS
 
