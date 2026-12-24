@@ -15,6 +15,7 @@ import ViewModeToggle, { type ViewMode } from "./ViewModeToggle";
 const VIEW_KEY = "pipo_admin_articles_view";
 
 type Props = {
+  kind?: "article" | "promo";
   initialStatus?: string;
   initialQuery?: string;
   initialFeaturedOnly?: boolean;
@@ -23,22 +24,23 @@ type Props = {
   initialNoticeSlug?: string;
 };
 
-function buildInitialNotice(notice: string, published: boolean, slug: string): ToastMessage {
+function buildInitialNotice(notice: string, published: boolean, slug: string, label: string): ToastMessage {
   if (notice === "created") {
     return {
       type: "success",
-      text: published ? "Artikel baru berhasil ditambahkan dan dipublikasikan!" : "Draft artikel baru berhasil disimpan!",
+      text: published ? `${label} baru berhasil ditambahkan dan dipublikasikan!` : `Draf ${label.toLowerCase()} baru berhasil disimpan!`,
       linkHref: published && slug ? `/artikel/${slug}` : undefined,
       linkLabel: published && slug ? "Lihat di situs publik" : undefined,
     };
   }
   if (notice === "deleted") {
-    return { type: "success", text: "Artikel berhasil dihapus." };
+    return { type: "success", text: `${label} berhasil dihapus.` };
   }
   return null;
 }
 
 export default function ArticlesManager({
+  kind = "article",
   initialStatus = "",
   initialQuery = "",
   initialFeaturedOnly = false,
@@ -46,6 +48,10 @@ export default function ArticlesManager({
   initialNoticePublished = false,
   initialNoticeSlug = "",
 }: Props) {
+  const isPromo = kind === "promo";
+  const label = isPromo ? "Promo" : "Artikel";
+  const noun = label.toLowerCase();
+  const base = isPromo ? "/admin/promo" : "/admin/artikel";
   const [items, setItems] = useState<Post[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -58,7 +64,7 @@ export default function ArticlesManager({
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState<number | null>(null);
   const [toast, setToast] = useState<ToastMessage>(() =>
-    buildInitialNotice(initialNotice, initialNoticePublished, initialNoticeSlug),
+    buildInitialNotice(initialNotice, initialNoticePublished, initialNoticeSlug, label),
   );
 
   const limit = 12;
@@ -89,7 +95,7 @@ export default function ArticlesManager({
     let active = true;
     const timer = setTimeout(() => {
       adminApi
-        .listPosts({ page, limit, q: q.trim(), status, locale, featuredPromo: featuredOnly })
+        .listPosts({ page, limit, q: q.trim(), status, locale, featuredPromo: featuredOnly, type: kind })
         .then((res) => {
           if (!active) return;
           setItems(res.data);
@@ -107,13 +113,14 @@ export default function ArticlesManager({
       active = false;
       clearTimeout(timer);
     };
-  }, [page, q, status, locale, featuredOnly, requestKey]);
+  }, [page, q, status, locale, featuredOnly, kind, requestKey]);
 
   async function handleTogglePromo(post: Post) {
     const nextFeatured = !post.featured_promo;
     setBusyId(post.id);
     try {
       const updated = await adminApi.updatePost(post.id, {
+        type: kind,
         slug: post.slug,
         locale: post.locale,
         title: post.title,
@@ -146,13 +153,13 @@ export default function ArticlesManager({
   }
 
   async function handleDelete(post: Post) {
-    if (!window.confirm(`Hapus artikel "${post.title}" secara permanen?`)) return;
+    if (!window.confirm(`Hapus ${noun} "${post.title}" secara permanen?`)) return;
     setBusyId(post.id);
     try {
       await adminApi.deletePost(post.id);
       setItems((prev) => prev.filter((p) => p.id !== post.id));
       setTotal((t) => Math.max(0, t - 1));
-      setToast({ type: "success", text: `Artikel "${post.title}" berhasil dihapus.` });
+      setToast({ type: "success", text: `${label} "${post.title}" berhasil dihapus.` });
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Gagal menghapus artikel.";
       setError(msg);
@@ -170,20 +177,23 @@ export default function ArticlesManager({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="border-l-[3px] border-brand pl-3 font-heading text-xl font-bold text-gray-900 sm:text-2xl">
-            Artikel
+            {label}
           </h1>
           <p className="mt-1 pl-3.5 text-xs text-gray-500 sm:text-sm">
-            Kelola artikel blog & tandai artikel untuk tampil di section Promo Menarik Beranda ({total} artikel).
+            {isPromo
+              ? "Kelola promo dan tandai yang tampil di Promo Menarik Beranda"
+              : "Kelola artikel seputar usaha laundry"}{" "}
+            ({total} {noun}).
           </p>
         </div>
         <div className="flex items-center gap-2.5">
           <ViewModeToggle value={viewMode} onChange={handleViewChange} />
           <Link
-            href="/admin/artikel/baru"
+            href={`${base}/baru`}
             className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-brand-dark sm:text-sm"
           >
             <Plus className="h-4 w-4" strokeWidth={2.4} />
-            Tulis Artikel Baru
+            {isPromo ? "Buat Promo Baru" : "Tulis Artikel Baru"}
           </Link>
         </div>
       </div>
@@ -226,22 +236,24 @@ export default function ArticlesManager({
           <option value="id">Indonesia (ID)</option>
           <option value="en">English (EN)</option>
         </select>
-        <button
-          type="button"
-          onClick={() => {
-            setFeaturedOnly((v) => !v);
-            setPage(1);
-          }}
-          aria-pressed={featuredOnly}
-          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-            featuredOnly
-              ? "border-brand bg-[#fdecec] text-brand"
-              : "border-gray-200 bg-white text-gray-600 hover:border-brand/40 hover:text-brand"
-          }`}
-        >
-          <Star className={`h-3.5 w-3.5 ${featuredOnly ? "fill-current" : ""}`} />
-          Promo Beranda
-        </button>
+        {isPromo && (
+          <button
+            type="button"
+            onClick={() => {
+              setFeaturedOnly((v) => !v);
+              setPage(1);
+            }}
+            aria-pressed={featuredOnly}
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+              featuredOnly
+                ? "border-brand bg-[#fdecec] text-brand"
+                : "border-gray-200 bg-white text-gray-600 hover:border-brand/40 hover:text-brand"
+            }`}
+          >
+            <Star className={`h-3.5 w-3.5 ${featuredOnly ? "fill-current" : ""}`} />
+            Promo Beranda
+          </button>
+        )}
       </div>
 
       {error && (
@@ -259,9 +271,9 @@ export default function ArticlesManager({
         <div className="flex flex-col items-center rounded-2xl border border-gray-200/80 bg-white p-12 text-center shadow-2xs">
           <Image src={articlesBanner3d} alt="" width={180} height={136} className="mb-4 h-28 w-auto object-contain" />
           <p className="text-sm font-medium text-gray-600">Tidak ada artikel yang cocok dengan filter ini.</p>
-          <Link href="/admin/artikel/baru" className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-brand hover:underline">
+          <Link href={`${base}/baru`} className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-brand hover:underline">
             <Plus className="h-4 w-4" />
-            Buat artikel baru
+            Buat {noun} baru
           </Link>
         </div>
       ) : viewMode === "list" ? (
@@ -272,7 +284,7 @@ export default function ArticlesManager({
                 <tr>
                   <th className="px-4 py-3">Artikel</th>
                   <th className="px-4 py-3">Kategori</th>
-                  <th className="px-4 py-3">Promo Beranda</th>
+                  {isPromo && <th className="px-4 py-3">Promo Beranda</th>}
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Dibaca</th>
                   <th className="px-4 py-3">Tanggal</th>
@@ -296,7 +308,7 @@ export default function ArticlesManager({
                         </div>
                         <div className="min-w-0">
                           <Link
-                            href={`/admin/artikel/${post.id}`}
+                            href={`${base}/${post.id}`}
                             className="block max-w-xs truncate font-semibold text-gray-900 hover:text-brand"
                           >
                             {post.title}
@@ -310,22 +322,24 @@ export default function ArticlesManager({
                       </div>
                     </td>
                     <td className="px-4 py-3.5 text-xs text-gray-600">{post.category || "—"}</td>
-                    <td className="px-4 py-3.5">
-                      <button
-                        type="button"
-                        disabled={busyId === post.id}
-                        onClick={() => void handleTogglePromo(post)}
-                        title={post.featured_promo ? "Lepas dari Promo Beranda" : "Tampilkan di Promo Beranda"}
-                        className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition disabled:opacity-50 ${
-                          post.featured_promo
-                            ? "bg-[#fdecec] text-brand ring-1 ring-red-200"
-                            : "bg-gray-100 text-gray-500 hover:bg-red-50 hover:text-brand"
-                        }`}
-                      >
-                        <Star className={`h-3 w-3 ${post.featured_promo ? "fill-current" : ""}`} />
-                        {post.featured_promo ? "Aktif" : "Pin"}
-                      </button>
-                    </td>
+                    {isPromo && (
+                      <td className="px-4 py-3.5">
+                        <button
+                          type="button"
+                          disabled={busyId === post.id}
+                          onClick={() => void handleTogglePromo(post)}
+                          title={post.featured_promo ? "Lepas dari Promo Beranda" : "Tampilkan di Promo Beranda"}
+                          className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition disabled:opacity-50 ${
+                            post.featured_promo
+                              ? "bg-[#fdecec] text-brand ring-1 ring-red-200"
+                              : "bg-gray-100 text-gray-500 hover:bg-red-50 hover:text-brand"
+                          }`}
+                        >
+                          <Star className={`h-3 w-3 ${post.featured_promo ? "fill-current" : ""}`} />
+                          {post.featured_promo ? "Aktif" : "Pin"}
+                        </button>
+                      </td>
+                    )}
                     <td className="px-4 py-3.5">
                       <span
                         className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
@@ -344,7 +358,7 @@ export default function ArticlesManager({
                     <td className="px-4 py-3.5 text-right">
                       <div className="inline-flex items-center gap-1.5">
                         <Link
-                          href={`/admin/artikel/${post.id}`}
+                          href={`${base}/${post.id}`}
                           className="rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-semibold text-gray-700 hover:bg-gray-50"
                         >
                           Edit
@@ -415,25 +429,27 @@ export default function ArticlesManager({
                     </span>
                   )}
                 </div>
-                <button
-                  type="button"
-                  disabled={busyId === post.id}
-                  onClick={() => void handleTogglePromo(post)}
-                  title={post.featured_promo ? "Lepas dari Promo Beranda" : "Tampilkan di Promo Beranda"}
-                  className={`absolute right-3 top-3 inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold shadow-xs transition disabled:opacity-50 ${
-                    post.featured_promo
-                      ? "bg-brand text-white"
-                      : "bg-white/90 text-gray-700 hover:bg-brand hover:text-white"
-                  }`}
-                >
-                  <Star className={`h-3 w-3 ${post.featured_promo ? "fill-current" : ""}`} />
-                  {post.featured_promo ? "Promo Beranda" : "Pin Beranda"}
-                </button>
+                {isPromo && (
+                  <button
+                    type="button"
+                    disabled={busyId === post.id}
+                    onClick={() => void handleTogglePromo(post)}
+                    title={post.featured_promo ? "Lepas dari Promo Beranda" : "Tampilkan di Promo Beranda"}
+                    className={`absolute right-3 top-3 inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold shadow-xs transition disabled:opacity-50 ${
+                      post.featured_promo
+                        ? "bg-brand text-white"
+                        : "bg-white/90 text-gray-700 hover:bg-brand hover:text-white"
+                    }`}
+                  >
+                    <Star className={`h-3 w-3 ${post.featured_promo ? "fill-current" : ""}`} />
+                    {post.featured_promo ? "Promo Beranda" : "Pin Beranda"}
+                  </button>
+                )}
               </div>
 
               <div className="flex flex-1 flex-col p-4">
                 <Link
-                  href={`/admin/artikel/${post.id}`}
+                  href={`${base}/${post.id}`}
                   className="line-clamp-2 font-heading text-sm font-bold text-gray-900 group-hover:text-brand"
                 >
                   {post.title}
@@ -450,7 +466,7 @@ export default function ArticlesManager({
 
                 <div className="mt-4 flex items-center gap-2 border-t border-gray-100 pt-3">
                   <Link
-                    href={`/admin/artikel/${post.id}`}
+                    href={`${base}/${post.id}`}
                     className="flex-1 rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-center text-xs font-semibold text-gray-700 hover:bg-gray-50"
                   >
                     Edit

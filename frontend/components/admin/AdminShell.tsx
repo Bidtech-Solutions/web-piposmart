@@ -19,6 +19,10 @@ import {
   Printer,
   Search,
   X,
+  Tag,
+  Handshake,
+  Package,
+  Users,
 } from "lucide-react";
 
 import sidebarCta3d from "@/assets/images/admin/sidebar-cta-3d.webp";
@@ -45,6 +49,30 @@ const NAV_ITEMS: NavItem[] = [
     label: "Artikel",
     exact: false,
     icon: (cls) => <FileText className={cls} strokeWidth={1.8} />,
+  },
+  {
+    href: "/admin/promo",
+    label: "Promo",
+    exact: false,
+    icon: (cls) => <Tag className={cls} strokeWidth={1.8} />,
+  },
+  {
+    href: "/admin/mitra",
+    label: "Mitra Partner",
+    exact: false,
+    icon: (cls) => <Handshake className={cls} strokeWidth={1.8} />,
+  },
+  {
+    href: "/admin/paket",
+    label: "Paket",
+    exact: false,
+    icon: (cls) => <Package className={cls} strokeWidth={1.8} />,
+  },
+  {
+    href: "/admin/pelanggan",
+    label: "Pelanggan",
+    exact: false,
+    icon: (cls) => <Users className={cls} strokeWidth={1.8} />,
   },
   {
     href: "/admin/perangkat",
@@ -127,7 +155,7 @@ export default function AdminShell({ user, children }: { user: AdminUser; childr
     <Link href="/admin" className="flex items-center gap-2.5">
       <Image src={logoMark} alt="Logo Piposmart" width={36} height={36} className="h-9 w-9 shrink-0 object-contain" priority />
       <div className="leading-tight">
-        <div className="font-heading text-lg font-extrabold tracking-tight text-brand">Piposmart</div>
+        <div className="font-heading text-lg font-extrabold tracking-tight text-brand">Piposmart Pro</div>
         <div className="text-[11px] font-medium text-gray-400">CMS Website</div>
       </div>
     </Link>
@@ -321,7 +349,7 @@ export default function AdminShell({ user, children }: { user: AdminUser; childr
               </button>
               <div className="flex items-center gap-1.5">
                 <Image src={logoMark} alt="Piposmart" width={22} height={22} className="h-5 w-5 object-contain" />
-                <span className="font-heading text-sm font-bold text-brand">Piposmart</span>
+                <span className="font-heading text-sm font-bold text-brand">Piposmart Pro</span>
               </div>
               <span className="w-12" aria-hidden="true" />
             </div>

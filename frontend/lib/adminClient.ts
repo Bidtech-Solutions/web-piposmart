@@ -135,6 +135,7 @@ export const adminApi = {
     status?: string;
     locale?: string;
     featuredPromo?: boolean;
+    type?: "article" | "promo";
   }) => {
     const sp = new URLSearchParams();
     if (params.page) sp.set("page", String(params.page));
@@ -143,12 +144,14 @@ export const adminApi = {
     if (params.status) sp.set("status", params.status);
     if (params.locale) sp.set("locale", params.locale);
     if (params.featuredPromo) sp.set("featured_promo", "true");
+    if (params.type) sp.set("type", params.type);
     return adminRequest<Paginated<Post>>(`posts?${sp.toString()}`);
   },
   createPost: (payload: {
     slug: string;
     locale: string;
     title: string;
+    type?: "article" | "promo";
     category: string;
     excerpt: string;
     content: string;
@@ -168,6 +171,7 @@ export const adminApi = {
       slug: string;
       locale: string;
       title: string;
+      type?: "article" | "promo";
       category: string;
       excerpt: string;
       content: string;
@@ -223,6 +227,16 @@ export const adminApi = {
       body: JSON.stringify(payload),
     }),
   deleteDevice: (id: number) => adminRequest<void>(`devices/${id}`, { method: "DELETE" }),
+
+  // Mitra, paket, dan pelanggan: bentuk CRUD-nya sama.
+  listContent: <T>(resource: string) => adminRequest<{ data: T[]; total: number }>(resource),
+  saveContent: <T>(resource: string, id: number | null, payload: Record<string, unknown>) =>
+    adminRequest<T>(id === null ? resource : `${resource}/${id}`, {
+      method: id === null ? "POST" : "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  deleteContent: (resource: string, id: number) => adminRequest<void>(`${resource}/${id}`, { method: "DELETE" }),
 
   listMedia: (page = 1, limit = 24, q = "") => {
     const sp = new URLSearchParams({ page: String(page), limit: String(limit) });

@@ -109,7 +109,7 @@ export default function LoginForm() {
               priority
             />
             <div className="leading-tight">
-              <div className="font-heading text-lg font-extrabold tracking-tight text-brand">Piposmart</div>
+              <div className="font-heading text-lg font-extrabold tracking-tight text-brand">Piposmart Pro</div>
               <div className="text-xs font-medium text-slate-500">CMS Website</div>
             </div>
           </div>
