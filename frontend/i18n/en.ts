@@ -42,6 +42,8 @@ const en: Dictionary = {
     featureLinks: [
       "Services",
       "Orders",
+      "Pickup & Delivery Features",
+      "QRIS Features",
       "Customers",
       "Employees",
       "Expenses",
@@ -247,9 +249,31 @@ const en: Dictionary = {
         body: "Record every order automatically, so it is faster, tidier, and hassle-free.",
         blocks: [
           { title: "Automatic Order Recording", body: "Every customer order is saved neatly without any manual writing." },
-          { title: "Easier Service Selection", body: "Pick the service a customer needs in seconds, from express to dry-wash." },
+          { title: "Easier Service Selection", body: "Pick the service a customer needs quickly from the service list you have set up." },
           { title: "Faster, More Accurate Transactions", body: "Totals are calculated automatically, including per-kilogram pricing, to avoid mistakes." },
           { title: "Track Orders in Real Time", body: "Check the status of any order at any time so you always know the laundry's progress." },
+        ],
+      },
+      "antar-jemput": {
+        title: "Pickup & Delivery Features",
+        subtitle: "Laundry Pickup and Delivery, Recorded With the Order",
+        body: "Pickup or delivery addresses and fees are saved inside the order, with no separate notes.",
+        blocks: [
+          { title: "Pickup, Delivery, or Both", body: "Turn pickup and delivery on as each customer needs." },
+          { title: "Addresses Saved on the Order", body: "Pickup and delivery addresses are recorded separately on every order." },
+          { title: "Fees Added to the Total", body: "Pickup and delivery fees are included in the bill. Leave empty if free." },
+          { title: "Notify Customers on WhatsApp", body: "When laundry is ready, send a delivery notice to the customer on WhatsApp." },
+        ],
+      },
+      qris: {
+        title: "QRIS Features",
+        subtitle: "Accept QRIS Payments Right at the Cashier",
+        body: "A QR code is generated for the exact bill amount and the payment status updates automatically in the app.",
+        blocks: [
+          { title: "QR With the Exact Amount", body: "Every order gets a QRIS with the bill amount already filled in." },
+          { title: "Automatic Status", body: "Once payment is received, the order is marked as paid." },
+          { title: "Works for Settlements", body: "The remaining balance of an order can also be paid with QRIS." },
+          { title: "Payment Reference Saved", body: "Payment time and reference number are shown after a successful payment." },
         ],
       },
       pelanggan: {
@@ -269,7 +293,7 @@ const en: Dictionary = {
         body: "Add, organize, and manage employee accounts quickly to make supervising your business easier.",
         blocks: [
           { title: "Complete Employee Records", body: "Email, join date, and role for every employee are stored neatly and easy to find." },
-          { title: "Flexible Access Rights", body: "Assign employees as Admin, Employee, Cashier, or Investor as needed." },
+          { title: "Flexible Access Rights", body: "Create your own roles and choose which menus each staff member can access." },
           { title: "Feature Authorization Control", body: "Limit access to transactions, reports, and finances to keep business data safe." },
           { title: "More Practical Management", body: "Add, edit, or deactivate employee accounts at any time, right from the app." },
         ],
@@ -299,12 +323,12 @@ const en: Dictionary = {
       "top-up": {
         title: "Top Up Feature",
         subtitle: "Easy top ups, smoother business!",
-        body: "Add balance anytime with a fast, simple, and secure process to keep your business running smoothly.",
+        body: "Top up your balance to activate or extend your outlet membership.",
         blocks: [
-          { title: "Transparent Transaction Status", body: "Top up status is shown clearly: Accepted, Pending, or Cancelled." },
+          { title: "Transparent Transaction Status", body: "Top up status is shown clearly, such as Awaiting payment, Paid, Expired, or Cancelled." },
           { title: "Better Transaction Control", body: "Pending top ups can be cancelled or have their payment continued." },
           { title: "Clear and Detailed History", body: "The amount, payment method, and date of every top up are stored neatly." },
-          { title: "Safer Balance Management", body: "Your balance is managed through a simple and secure process." },
+          { title: "Safer Balance Management", body: "The balance is used to activate membership. Top up is not yet available on some devices." },
         ],
       },
       history: {

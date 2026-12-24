@@ -199,7 +199,7 @@ export default function ArticleComments({ slug, locale, initialComments, copy }:
               <button
                 type="button"
                 onClick={() => setShowAll((v) => !v)}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 shadow-2xs transition hover:border-brand hover:text-brand"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 shadow-2xs transition hover:border-brand hover:text-brand"
               >
                 {showAll ? (
                   <>
@@ -340,7 +340,7 @@ export default function ArticleComments({ slug, locale, initialComments, copy }:
             <button
               type="submit"
               disabled={status === "submitting"}
-              className="inline-flex cursor-pointer items-center justify-center rounded-xl bg-[linear-gradient(135deg,var(--brand)_0%,var(--brand-purple)_100%)] px-7 py-3 text-sm font-semibold text-white shadow-sm transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
+              className="fd-btn-solid inline-flex cursor-pointer items-center justify-center transition disabled:cursor-not-allowed disabled:opacity-60"
             >
               {status === "submitting" ? copy.submitting : copy.submit}
             </button>

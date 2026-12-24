@@ -3,6 +3,8 @@ import { solutionSlugs } from "@/lib/solutions";
 export const featureHrefs = [
   "/fitur-layanan",
   "/fitur-pesanan",
+  "/fitur-antar-jemput",
+  "/fitur-qris",
   "/fitur-pelanggan",
   "/fitur-karyawan",
   "/fitur-pengeluaran",

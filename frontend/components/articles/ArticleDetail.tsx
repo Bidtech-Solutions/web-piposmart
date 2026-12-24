@@ -213,7 +213,7 @@ export default function ArticleDetail({
             <div className="mt-4 flex flex-wrap gap-2 text-xs">
               <Link
                 href={routes.articles}
-                className={`rounded-xl px-3 py-1.5 font-semibold transition ${
+                className={`rounded-full px-3 py-1.5 font-semibold transition ${
                   !category
                     ? "bg-brand text-white"
                     : "border border-gray-200 bg-white text-gray-700 hover:border-brand hover:text-brand"
@@ -227,7 +227,7 @@ export default function ArticleDetail({
                   <Link
                     key={cat.name}
                     href={`${routes.articles}?category=${encodeURIComponent(cat.name)}`}
-                    className={`rounded-xl px-3 py-1.5 font-medium transition ${
+                    className={`rounded-full px-3 py-1.5 font-medium transition ${
                       active
                         ? "bg-brand font-semibold text-white"
                         : "border border-gray-200 bg-white text-gray-700 hover:border-brand hover:text-brand"

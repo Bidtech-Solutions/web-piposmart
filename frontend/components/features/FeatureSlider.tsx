@@ -32,6 +32,7 @@ export default function FeatureSlider({ t }: { t: Dictionary }) {
               subtitle={item.subtitle}
               body={item.body}
               image={featureAssets[slug].hero}
+              icon={slug === "qris" ? "qrCode" : "truck"}
               priority={i === 0}
               compact
             />
@@ -52,7 +53,6 @@ export default function FeatureSlider({ t }: { t: Dictionary }) {
                 soft
                 blocks={item.blocks}
                 icons={featureIcons[slug]}
-                video={assets.video}
                 image={assets.content}
               />
             );
