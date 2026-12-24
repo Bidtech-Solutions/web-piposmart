@@ -1,19 +1,17 @@
 import type { Metadata } from "next";
 
 import FaqList from "@/components/playful/FaqList";
+import { DeviceCard, toDeviceCatalog } from "@/components/playful/DeviceCards";
 import DeviceSlider from "@/components/playful/DeviceSlider";
 import PackageCards from "@/components/playful/PackageCards";
 import { PlayfulPageCta, PlayfulPageHero } from "@/components/playful/PageChrome";
 import PromoCarousel from "@/components/playful/PromoCarousel";
 import {
-  DEVICES_LIST_FALLBACK,
   FALLBACK_PROMOS,
-  PACKAGES_EN,
-  PACKAGES_ID,
-  type DeviceCatalogItem,
   type PromoCardItem,
 } from "@/components/playful/siteData";
-import { devicesApi, postsApi, safe, type Device, type Post } from "@/lib/api";
+import { devicesApi, postsApi, safe, type Post } from "@/lib/api";
+import { getPlans } from "@/lib/content";
 import { getLocale } from "@/lib/locale";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -25,27 +23,6 @@ export async function generateMetadata(): Promise<Metadata> {
         ? "Clear annual pricing plans, free bonus months promo, and cashier hardware list."
         : "Harga per tahun sesuai piposmart.com, promo bonus bulan gratis, dan daftar perangkat kasir siap pakai.",
   };
-}
-
-function fallbackDeviceImage(name: string): string {
-  const low = name.toLowerCase();
-  if (low.includes("pos")) return "/assets/perangkat-pos-android.webp";
-  if (low.includes("printer")) return "/assets/perangkat-printer-bluetooth.webp";
-  return "/assets/perangkat-kertas-thermal.webp";
-}
-
-function mapDeviceToCatalog(d: Device): DeviceCatalogItem {
-  return {
-    id: String(d.id),
-    name: d.name,
-    price: d.price,
-    image: d.image_url || fallbackDeviceImage(d.name),
-  };
-}
-
-function formatRupiahDec(amount: number): string {
-  if (!amount || amount <= 0) return "Rp -";
-  return `Rp ${amount.toLocaleString("id-ID")},00`;
 }
 
 function mapPostToPromo(post: Post, idx: number): PromoCardItem {
@@ -123,10 +100,8 @@ export default async function HargaPage() {
       : promoResInitial;
 
   const promos = promoRes.data.length > 0 ? promoRes.data.map(mapPostToPromo) : FALLBACK_PROMOS;
-  const activeDevices = devicesRes.data.filter((d) => d.active);
-  const devices: DeviceCatalogItem[] =
-    activeDevices.length > 0 ? activeDevices.map(mapDeviceToCatalog) : DEVICES_LIST_FALLBACK;
-  const plans = isEn ? PACKAGES_EN : PACKAGES_ID;
+  const devices = toDeviceCatalog(devicesRes.data);
+  const plans = await getPlans(locale);
   const faqs = isEn ? FAQ_EN : FAQ_ID;
 
   return (
@@ -144,11 +119,6 @@ export default async function HargaPage() {
       <main className="page-main">
         <section className="page-sec" data-reveal>
           <h2>{isEn ? "Pick the right plan for your laundry" : "Pilih paket buat laundry kamu"}</h2>
-          <p className="sub">
-            {isEn
-              ? "Annual pricing as listed on piposmart.com. Start risk-free with a 14-day free trial."
-              : "Harga per tahun, sesuai yang tampil di piposmart.com. Mulai dulu dengan coba gratis 14 hari."}
-          </p>
           <PackageCards plans={plans} />
         </section>
 
@@ -157,24 +127,9 @@ export default async function HargaPage() {
         <section className="page-sec devices-sec" id="daftar-perangkat" data-reveal>
           <h2 className="devices-title">{isEn ? "Hardware List" : "Daftar Perangkat"}</h2>
           <DeviceSlider locale={locale}>
-            {devices.map((dev) => {
-              const waHref = `https://wa.me/62811773036?text=${encodeURIComponent(
-                isEn ? `Hello Piposmart, I want to buy ${dev.name}` : `Halo Piposmart, saya mau beli ${dev.name}`,
-              )}`;
-              return (
-                <article key={dev.id} className="device-card">
-                  <div className="device-art">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={dev.image} alt={dev.name} loading="lazy" />
-                  </div>
-                  <h3>{dev.name}</h3>
-                  <p className="device-price">{formatRupiahDec(dev.price)}</p>
-                  <a className="device-buy" href={waHref} target="_blank" rel="noopener noreferrer">
-                    {isEn ? "Buy Now" : "Beli Sekarang"}
-                  </a>
-                </article>
-              );
-            })}
+            {devices.map((dev) => (
+              <DeviceCard key={dev.id} device={dev} locale={locale} />
+            ))}
           </DeviceSlider>
         </section>
 

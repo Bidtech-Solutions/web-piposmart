@@ -212,7 +212,8 @@ export default function BubbleBelt({ heroRef }: { heroRef: React.RefObject<HTMLE
         x = (0.02 + Math.random() * 0.3) * w;
         farLeft = true;
       }
-      const r = farLeft ? 6.5 + Math.random() * 5 : 7 + Math.random() ** 1.7 * 18;
+      const scale = Math.min(1.25, Math.max(0.65, w / 1440));
+      const r = (farLeft ? 6.5 + Math.random() * 5 : 7 + Math.random() ** 1.7 * 18) * scale;
       const low = Math.random() < 0.42;
       const top = mobile ? h * (0.36 + Math.random() * 0.14) : low ? h * (0.58 + Math.random() * 0.16) : -30;
       return {

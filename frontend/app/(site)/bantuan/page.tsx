@@ -197,11 +197,6 @@ export default async function BantuanPage() {
 
         <section className="page-sec" data-reveal>
           <h2>{isEn ? "Guides & Tutorials" : "Panduan & Tutorial"}</h2>
-          <p className="sub">
-            {isEn
-              ? "Official manual book and step-by-step video tutorials for your laundry team."
-              : "Buku panduan resmi dan video tutorial langkah demi langkah untuk tim outlet juragan."}
-          </p>
 
           <div className="page-grid">
             <article className="page-card has-spot">
@@ -278,7 +273,6 @@ export default async function BantuanPage() {
 
         <section className="page-sec" data-reveal>
           <h2>{isEn ? "Official Contacts" : "Kontak resmi"}</h2>
-          <p className="sub">{isEn ? "The Piposmart team is ready to help your outlet." : "Tim Piposmart siap membantu juragan."}</p>
 
           <div className="page-grid">
             <article className="page-card has-spot">

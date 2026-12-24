@@ -63,7 +63,6 @@ export default function ArticleExplorer({
   return (
     <section className="page-sec" data-reveal>
       <h2>{isEn ? "All articles, promos, and bundles" : "Semua artikel, promo, dan bundle"}</h2>
-      <p className="sub">{isEn ? "Search by title or filter by category." : "Cari judulnya atau saring kategorinya."}</p>
 
       <div className="art-tools">
         <label className="art-search">

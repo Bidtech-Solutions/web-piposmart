@@ -165,19 +165,16 @@ export default async function ArticlesPage({
 }) {
   const [sp, locale] = await Promise.all([searchParams, getLocale()]);
   const isEn = locale === "en";
-  const emptyList = { data: [], page: 1, limit: 50, total: 0 };
+  // null = API tidak bisa dihubungi (pakai contoh bawaan); daftar kosong = memang belum ada artikel.
+  const load = (lang: string) => safe(postsApi.list(lang, 1, 50, false, "article"), null);
+  let posts = await load(locale);
+  if (posts?.data.length === 0 && locale !== "id") posts = await load("id");
 
-  let posts = await safe(postsApi.list(locale, 1, 50), emptyList);
-  if (posts.data.length === 0 && locale !== "id") {
-    posts = await safe(postsApi.list("id", 1, 50), emptyList);
-  }
-
-  const items: PlayfulArticleCard[] =
-    posts.data.length > 0
-      ? posts.data.map(mapPostToCard)
-      : isEn
-        ? FALLBACK_ARTICLES_EN
-        : FALLBACK_ARTICLES_ID;
+  const items: PlayfulArticleCard[] = posts
+    ? posts.data.map(mapPostToCard)
+    : isEn
+      ? FALLBACK_ARTICLES_EN
+      : FALLBACK_ARTICLES_ID;
 
   return (
     <div>

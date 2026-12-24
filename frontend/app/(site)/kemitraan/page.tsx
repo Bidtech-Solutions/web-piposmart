@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import MitraForm from "@/components/playful/MitraForm";
 import { PlayfulPageCta, PlayfulPageHero } from "@/components/playful/PageChrome";
 import SpotlightCard from "@/components/playful/react-bits/SpotlightCard";
-import { PARTNER_LOGOS } from "@/components/playful/siteData";
+import { getPartners } from "@/lib/content";
 import { getLocale } from "@/lib/locale";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -20,6 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function KemitraanPage() {
   const locale = await getLocale();
   const isEn = locale === "en";
+  const partners = await getPartners();
 
   const benefits = isEn
     ? [
@@ -120,11 +121,6 @@ export default async function KemitraanPage() {
       <main className="page-main">
         <section className="page-sec" data-reveal>
           <h2>{isEn ? "Why partner with Piposmart" : "Kenapa jadi mitra Piposmart"}</h2>
-          <p className="sub">
-            {isEn
-              ? "Piposmart powers daily cashier and operations at partner outlets. Tell us your goals and we'll craft the right partnership model."
-              : "Piposmart dipakai partner laundry untuk kasir dan operasional hariannya. Ceritakan kebutuhan juragan, tim kami bantu carikan bentuk kemitraannya."}
-          </p>
 
           <div className="page-grid">
             {benefits.map((b) => (
@@ -153,14 +149,9 @@ export default async function KemitraanPage() {
 
         <section className="page-sec" data-reveal>
           <h2>{isEn ? "Our Partners" : "Partner Kami"}</h2>
-          <p className="sub">
-            {isEn
-              ? "Together with trusted partners, delivering modern and professional laundry service."
-              : "Bersama partner terpercaya, menciptakan layanan laundry yang modern dan profesional."}
-          </p>
 
           <div className="partner-grid">
-            {PARTNER_LOGOS.map((p) => (
+            {partners.map((p) => (
               <div key={p.name} className="partner-cell">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={p.src} alt={`Logo partner ${p.name}`} loading="lazy" />
@@ -171,11 +162,6 @@ export default async function KemitraanPage() {
 
         <section className="page-sec" data-reveal>
           <h2>{isEn ? "Interested in partnering?" : "Minat jadi mitra"}</h2>
-          <p className="sub">
-            {isEn
-              ? "Fill out this short form. Submitting opens official Piposmart WhatsApp with your details pre-filled."
-              : "Isi singkat saja. Tombolnya membuka WhatsApp resmi Piposmart dengan pesan yang sudah terisi, tinggal kirim."}
-          </p>
           <MitraForm locale={locale} />
         </section>
       </main>

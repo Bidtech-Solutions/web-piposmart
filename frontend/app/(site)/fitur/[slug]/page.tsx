@@ -79,44 +79,30 @@ export default async function FeatureDetailPage({
 
             <div className="fd-hero-media">
               <div className="fd-hero-backdrop" aria-hidden="true" />
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={feat.heroImage}
-                alt={`${feat.eyebrow} - ${feat.headline}`}
-                className="fd-hero-img"
-              />
+              {feat.heroImage ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={feat.heroImage}
+                  alt={`${feat.eyebrow} - ${feat.headline}`}
+                  className="fd-hero-img"
+                />
+              ) : (
+                <div className="fd-hero-img fd-hero-icon" aria-hidden="true">
+                  <FeatureIcon name={feat.icon ?? "sliders"} />
+                </div>
+              )}
             </div>
           </div>
         </section>
 
         <section className="fd-showcase">
-          <div className="fd-showcase-grid">
-            <div
-              className={`mini-phone fd-phone${feat.phoneMedia.kind === "video" ? " is-video" : " is-cropped"}`}
-            >
-              <div className="mini-screen">
-                {feat.phoneMedia.kind === "video" ? (
-                  <video
-                    className="fd-phone-media"
-                    src={feat.phoneMedia.src}
-                    autoPlay
-                    loop
-                    muted
-                    playsInline
-                    preload="metadata"
-                    aria-label={feat.eyebrow}
-                  />
-                ) : (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    className="fd-phone-media"
-                    src={feat.phoneMedia.src}
-                    alt={feat.eyebrow}
-                    loading="lazy"
-                  />
-                )}
+          <div className={`fd-showcase-grid${feat.phoneMedia ? "" : " is-cards-only"}`}>
+            {feat.phoneMedia && (
+              <div className="layar-hp">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={feat.phoneMedia.src} alt={feat.eyebrow} width={540} height={1169} loading="lazy" />
               </div>
-            </div>
+            )}
 
             <ul className="fd-cards-grid">
               {feat.cards.map((card) => (

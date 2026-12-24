@@ -165,7 +165,8 @@ function setupScrollPoseController(
         ? {
             x: vw / 2,
             y: offsetTopOf(heroPhoneSpace) + heroPhoneSpace.offsetHeight / 2 + 8,
-            h: Math.min(350, heroPhoneSpace.offsetHeight * 0.94),
+            // lebar HP ~56% layar (maks. 300px), dibatasi tinggi ruang yang tersedia
+            h: Math.min(heroPhoneSpace.offsetHeight * 0.94, Math.min(vw * 0.56, 300) * ASPECT_HW),
           }
         : { x: vw * 0.78, y: heroH * 0.52, h: Math.min(heroH * 0.84, vw * 0.58) };
 
@@ -188,13 +189,13 @@ function setupScrollPoseController(
     const phoneBelowStats = (): PoseRect => {
       const stats = selanjutnya.querySelector<HTMLElement>(".next-stats");
       const top = stats ? offsetTopOf(stats) - offsetTopOf(selanjutnya) + stats.offsetHeight + 24 : vh * 0.5;
-      const h = Math.min(vw * 0.84 * ASPECT_HW, (selanjutnya.offsetHeight - top) * 2.2);
+      const h = Math.min(vw * 0.74 * ASPECT_HW, (selanjutnya.offsetHeight - top) * 2.4);
       return { x: vw / 2, y: top + h / 2, h };
     };
     const statsSlot: PoseRect = mobile
       ? phoneBelowStats()
       : halfPhone(Math.min(vh * 1.27, vw * 0.44 * ASPECT_HW, statsGap * ASPECT_HW));
-    const slots = paged ? [heroDoc, statsSlot, slotOf(sixPhone, stops[2], 0.9)] : [];
+    const slots = paged ? [heroDoc, statsSlot, slotOf(sixPhone, stops[2], mobile ? 0.93 : 0.9)] : [];
 
     const ctaDoc: PoseRect | null = ctaPhone
       ? {
@@ -233,7 +234,7 @@ function setupScrollPoseController(
     const hoverRx = hover.y * 0.24;
     const hoverRy = hover.x * 0.42;
     if (ctaDoc && scrollY > stops[2] && scrollY + vh > ctaDoc.y - ctaDoc.h / 2) {
-      return { x: ctaDoc.x, y: ctaDoc.y - scrollY, h: ctaDoc.h, rx: hoverRx, ry: hoverRy, rz: 0 };
+      return { x: ctaDoc.x, y: ctaDoc.y - scrollY, h: ctaDoc.h, rx: baseRot.rx + hoverRx, ry: baseRot.ry + hoverRy, rz: baseRot.rz };
     }
     const i = scrollY < stops[1] ? 0 : 1;
     const raw = Math.min(1, Math.max(0, (scrollY - stops[i]) / Math.max(1, stops[i + 1] - stops[i])));

@@ -1,24 +1,22 @@
 import Link from "next/link";
 
-import FoamDivider from "@/components/playful/FoamDivider";
+import { toDeviceCatalog } from "@/components/playful/DeviceCards";
+import HomeDevices from "@/components/playful/HomeDevices";
 import HomeTopStages from "@/components/playful/HomeTopStages";
 import MobileDock from "@/components/playful/MobileDock";
-import MobileTabs from "@/components/playful/MobileTabs";
 import PackageCards from "@/components/playful/PackageCards";
 import { LaundryCtaDecor } from "@/components/playful/PageChrome";
 import CenterFocus from "@/components/playful/CenterFocus";
 import PromoCarousel from "@/components/playful/PromoCarousel";
-import ReportsTabs from "@/components/playful/ReportsTabs";
 import {
   FALLBACK_PROMOS,
   HOME_PREVIEW_ARTICLES_FALLBACK,
   LINKS,
-  PACKAGES_EN,
-  PACKAGES_ID,
-  PARTNER_LOGOS,
   type PromoCardItem,
 } from "@/components/playful/siteData";
-import { postsApi, safe, type Post } from "@/lib/api";
+import { devicesApi, postsApi, safe, type Post } from "@/lib/api";
+import { getCustomers, getPartners, getPlans } from "@/lib/content";
+import CustomerMosaic from "@/components/playful/CustomerMosaic";
 import { getLocale } from "@/lib/locale";
 
 function mapPostToPromo(post: Post, idx: number): PromoCardItem {
@@ -41,7 +39,7 @@ export default async function HomePage() {
 
   const [promoResInitial, postResInitial] = await Promise.all([
     safe(postsApi.list(locale, 1, 10, true), emptyList),
-    safe(postsApi.list(locale, 1, 6), emptyList),
+    safe(postsApi.list(locale, 1, 6, false, "article"), emptyList),
   ]);
 
   const promoRes =
@@ -51,149 +49,37 @@ export default async function HomePage() {
 
   const postRes =
     postResInitial.data.length === 0 && locale !== "id"
-      ? await safe(postsApi.list("id", 1, 6), emptyList)
+      ? await safe(postsApi.list("id", 1, 6, false, "article"), emptyList)
       : postResInitial;
 
   const promos: PromoCardItem[] =
     promoRes.data.length > 0 ? promoRes.data.map(mapPostToPromo) : FALLBACK_PROMOS;
 
-  const previewArticles =
-    postRes.data.length > 0
-      ? postRes.data.slice(0, 3).map((post, idx) => ({
-          slug: post.slug,
-          image: post.cover_url || HOME_PREVIEW_ARTICLES_FALLBACK[idx % 3].image,
-          alt: post.title,
-          category: post.category || (isEn ? "Piposmart Article" : "Artikel Piposmart"),
-          title: post.title,
-          excerpt: post.excerpt,
-          href: `/artikel/${post.slug}`,
-        }))
-      : HOME_PREVIEW_ARTICLES_FALLBACK;
+  const previewArticles = postRes.data.slice(0, 3).map((post, idx) => ({
+    slug: post.slug,
+    image: post.cover_url || HOME_PREVIEW_ARTICLES_FALLBACK[idx % 3].image,
+    alt: post.title,
+    category: post.category || (isEn ? "Piposmart Article" : "Artikel Piposmart"),
+    title: post.title,
+    excerpt: post.excerpt,
+    href: `/artikel/${post.slug}`,
+  }));
 
-  const row1Partners = PARTNER_LOGOS.slice(0, 6);
-  const row2Partners = PARTNER_LOGOS.slice(6, 12);
-  const plans = isEn ? PACKAGES_EN : PACKAGES_ID;
+  const [partners, plans, customers, devicesRes] = await Promise.all([
+    getPartners(),
+    getPlans(locale),
+    getCustomers(),
+    safe(devicesApi.list(), { data: [], total: 0 }),
+  ]);
+  // Dua baris berjalan; bila mitranya sedikit, kedua baris memuat semuanya supaya tidak bolong.
+  const half = Math.ceil(partners.length / 2);
+  const rows = partners.length < 6 ? [partners, partners] : [partners.slice(0, half), partners.slice(half)];
+  // Tiap setengah track minimal 16 logo supaya loop tidak menyisakan ruang kosong di layar lebar.
+  const loops = rows.map((row) => Array.from({ length: Math.ceil(16 / Math.max(1, row.length)) }, () => row).flat());
 
   return (
     <div className="playful-home">
       <HomeTopStages locale={locale} />
-
-      <section className="features" id="laporan" aria-labelledby="laporan-judul">
-        <div className="feat-inner">
-          <div className="feat-head" data-reveal>
-            <h2 id="laporan-judul">
-              {isEn ? "Complete reports, zero manual recap" : "Laporan lengkap, tanpa rekap manual"}
-            </h2>
-            <p>
-              {isEn
-                ? "Customer deposits lock in upfront revenue, while seven reports build themselves straight from cashier orders."
-                : "Deposit pelanggan mengamankan pembayaran di muka, lalu tujuh laporan tersusun sendiri dari transaksi kasir juragan."}
-            </p>
-          </div>
-
-          <MobileTabs
-            label={isEn ? "Choose content" : "Pilih isi"}
-            tabs={isEn ? ["Deposit", "Reports", "Per piece"] : ["Deposit", "Laporan", "Satuan"]}
-          >
-          <div className="deposit" data-reveal>
-            <div>
-              <span className="fc-icon">
-                <svg viewBox="0 0 48 48" aria-hidden="true">
-                  <g fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M7 14a4 4 0 0 1 4-4h24a4 4 0 0 1 4 4v3" />
-                    <path d="M7 14v20a4 4 0 0 0 4 4h26a4 4 0 0 0 4-4V20a4 4 0 0 0-4-4H11a4 4 0 0 1-4-2Z" />
-                    <path d="M41 24h-8a4 4 0 0 0 0 8h8" />
-                  </g>
-                  <circle cx="34.5" cy="28" r="2" fill="currentColor" />
-                </svg>
-              </span>
-              <h3>{isEn ? "Customer Deposit" : "Deposit Pelanggan"}</h3>
-              <p className="fc-desc">
-                {isEn
-                  ? "Piposmart flagship feature: payments are secured upfront so your cash flow stays predictable. Customers simply deduct balance per visit."
-                  : "Fitur unggulan Piposmart: pembayaran diamankan di muka, jadi omset juragan lebih pasti. Pelanggan tinggal potong saldo tiap laundry, kasir tidak perlu menagih lagi."}
-              </p>
-            </div>
-
-            <div className="fc-ui">
-              <div className="dep-wallet">
-                <div>
-                  <div className="ui-mut">
-                    {isEn ? "Total active deposits · 28 customers" : "Total deposit aktif · 28 pelanggan"}
-                  </div>
-                  <div className="dep-total">Rp2.450.000</div>
-                </div>
-                <span className="dep-add">{isEn ? "+ Top up" : "+ Isi deposit"}</span>
-              </div>
-              <div className="dep-list">
-                <div className="ui-row">
-                  <span className="avatar">D</span>
-                  <div>
-                    <div className="ui-name">Dina Putri</div>
-                    <div className="ui-mut">{isEn ? "Remaining balance" : "Sisa deposit"}</div>
-                  </div>
-                  <span className="dep-bar">
-                    <i style={{ width: "75%" }} />
-                  </span>
-                  <span className="ui-amt">Rp150.000</span>
-                </div>
-                <div className="ui-row">
-                  <span className="avatar b">F</span>
-                  <div>
-                    <div className="ui-name">Fajar Nugroho</div>
-                    <div className="ui-mut">{isEn ? "Remaining balance" : "Sisa deposit"}</div>
-                  </div>
-                  <span className="dep-bar">
-                    <i style={{ width: "42%" }} />
-                  </span>
-                  <span className="ui-amt">Rp85.000</span>
-                </div>
-                <div className="ui-row">
-                  <span className="avatar g">S</span>
-                  <div>
-                    <div className="ui-name">Sari Wulandari</div>
-                    <div className="ui-mut">{isEn ? "Topped up yesterday" : "Baru isi kemarin"}</div>
-                  </div>
-                  <span className="dep-bar">
-                    <i style={{ width: "100%" }} />
-                  </span>
-                  <span className="ui-amt">Rp200.000</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <ReportsTabs locale={locale} />
-
-          <div className="satuan" data-reveal>
-            <span className="fc-icon">
-              <svg viewBox="0 0 48 48" aria-hidden="true">
-                <path
-                  d="M17.5 7.5 7 13l4.2 8.2 4.3-2V40a1.8 1.8 0 0 0 1.8 1.8h13.4A1.8 1.8 0 0 0 32.5 40V19.2l4.3 2L41 13 30.5 7.5a7.2 7.2 0 0 1-13 0Z"
-                  fill="currentColor"
-                />
-              </svg>
-            </span>
-            <div>
-              <h3>{isEn ? "Per-piece laundry handled effortlessly" : "Laundry Satuan juga beres"}</h3>
-              <p>
-                {isEn
-                  ? "Not just by weight. Customers can pay per individual garment for fast, practical service."
-                  : "Bukan cuma kiloan. Pelanggan bisa bayar per item pakaian untuk layanan yang cepat dan praktis."}
-              </p>
-            </div>
-            <div className="satuan-items" aria-label={isEn ? "Sample per-piece laundry items" : "Contoh item laundry satuan"}>
-              <span>{isEn ? "Shirt" : "Kemeja"} <b>Rp8.000</b></span>
-              <span>{isEn ? "Suit" : "Jas"} <b>Rp25.000</b></span>
-              <span>{isEn ? "Gown" : "Gaun"} <b>Rp30.000</b></span>
-              <span>Bed cover <b>Rp25.000</b></span>
-            </div>
-          </div>
-
-          </MobileTabs>
-        </div>
-        <FoamDivider />
-      </section>
 
       <section className="sebaran" aria-labelledby="sebaran-judul">
         <div className="sebar-inner">
@@ -239,87 +125,57 @@ export default async function HomePage() {
 
       <section className="mitra" aria-labelledby="mitra-judul">
         <h2 id="mitra-judul">{isEn ? "Our Partners" : "Partner Kami"}</h2>
-        <p className="mitra-sub">
-          {isEn
-            ? "Together with trusted partners, delivering modern and professional laundry experiences."
-            : "Bersama partner terpercaya, menciptakan layanan laundry yang modern dan profesional."}
-        </p>
-        <div className="marquee">
-          <div className="mq-track">
-            {row1Partners.map((p) => (
-              <span className="mq-item" key={p.name}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={p.src} alt={`Logo ${p.name}`} loading="lazy" />
-              </span>
-            ))}
-            {row1Partners.map((p) => (
-              <span className="mq-item" key={`${p.name}-dup`} aria-hidden="true">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={p.src} alt="" aria-hidden="true" loading="lazy" />
-              </span>
-            ))}
+        {loops.map((loop, r) => (
+          <div className={r === 1 ? "marquee rev" : "marquee"} key={r}>
+            <div className="mq-track">
+              {[...loop, ...loop].map((p, i) => (
+                <span className="mq-item" key={i} aria-hidden={i >= rows[r].length || undefined}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={p.src} alt={i < rows[r].length ? `Logo ${p.name}` : ""} loading="lazy" />
+                </span>
+              ))}
+            </div>
           </div>
-        </div>
-        <div className="marquee rev">
-          <div className="mq-track">
-            {row2Partners.map((p) => (
-              <span className="mq-item" key={p.name}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={p.src} alt={`Logo ${p.name}`} loading="lazy" />
-              </span>
-            ))}
-            {row2Partners.map((p) => (
-              <span className="mq-item" key={`${p.name}-dup`} aria-hidden="true">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={p.src} alt="" aria-hidden="true" loading="lazy" />
-              </span>
-            ))}
-          </div>
-        </div>
+        ))}
       </section>
+
+      <CustomerMosaic customers={customers} locale={locale} />
 
       <PromoCarousel promos={promos} locale={locale} />
 
       <section className="harga" id="harga" aria-labelledby="harga-judul">
-        <p className="kecil">{isEn ? "Pricing" : "Harga"}</p>
         <h2 id="harga-judul">{isEn ? "Pick the right plan for your laundry" : "Pilih paket buat laundry kamu"}</h2>
-        <p className="sub">
-          {isEn
-            ? "Annual pricing as listed on piposmart.com. Start risk-free with a 14-day free trial."
-            : "Harga per tahun, sesuai yang tampil di piposmart.com. Mulai dulu dengan coba gratis 14 hari."}
-        </p>
         <PackageCards plans={plans} />
         <Link className="art-all" href="/harga">
           {isEn ? "See full pricing, promos & hardware bundles" : "Lihat harga, promo, dan bundle selengkapnya"}
         </Link>
       </section>
 
-      <section className="artikel" id="artikel" aria-labelledby="artikel-judul">
-        <h2 id="artikel-judul">{isEn ? "Articles for laundry owners" : "Artikel buat juragan laundry"}</h2>
-        <p className="art-sub">
-          {isEn
-            ? "Practical tips and workflows to keep laundry operations effortless and profitable."
-            : "Temukan tips dan solusi praktis untuk mengubah cara kelola laundry jadi lebih simpel dan menguntungkan."}
-        </p>
-        <CenterFocus selector="#artikel .art-grid" />
-        <div className="art-grid">
-          {previewArticles.map((item) => (
-            <Link key={item.title + item.href} className="art-card" href={item.href}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={item.image} alt={item.alt} />
-              <span className="art-body">
-                <span className="art-cat">{item.category}</span>
-                <h3>{item.title}</h3>
-                <p>{item.excerpt}</p>
-                <span className="art-more">{isEn ? "Read article" : "Baca artikelnya"}</span>
-              </span>
-            </Link>
-          ))}
-        </div>
-        <Link className="art-all" href="/artikel">
-          {isEn ? "Explore all articles" : "Lihat semua artikel"}
-        </Link>
-      </section>
+      <HomeDevices devices={toDeviceCatalog(devicesRes.data)} locale={locale} />
+
+      {previewArticles.length > 0 && (
+        <section className="artikel" id="artikel" aria-labelledby="artikel-judul">
+          <h2 id="artikel-judul">{isEn ? "Articles for laundry owners" : "Artikel buat juragan laundry"}</h2>
+          <CenterFocus selector="#artikel .art-grid" />
+          <div className="art-grid">
+            {previewArticles.map((item) => (
+              <Link key={item.title + item.href} className="art-card" href={item.href}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={item.image} alt={item.alt} />
+                <span className="art-body">
+                  <span className="art-cat">{item.category}</span>
+                  <h3>{item.title}</h3>
+                  <p>{item.excerpt}</p>
+                  <span className="art-more">{isEn ? "Read article" : "Baca artikelnya"}</span>
+                </span>
+              </Link>
+            ))}
+          </div>
+          <Link className="art-all" href="/artikel">
+            {isEn ? "Explore all articles" : "Lihat semua artikel"}
+          </Link>
+        </section>
+      )}
 
       <MobileDock locale={locale} />
 

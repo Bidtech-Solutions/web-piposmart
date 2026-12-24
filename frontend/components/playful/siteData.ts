@@ -75,7 +75,7 @@ export const WASHER_CATEGORIES_ID: WasherCategory[] = [
     id: "kasir",
     anchor: "kategori-kasir",
     title: "Kasir & Operasional",
-    lead: "Omzet, struk, dan orderan terpantau real-time dari satu layar kasir.",
+    lead: "Omzet, struk, antar jemput, dan pembayaran QRIS terpantau dari satu layar kasir.",
     screen: {
       topLeft: "Kasir",
       topRight: "Hari ini",
@@ -858,6 +858,24 @@ export function getHeaderNav(locale: Locale): HeaderNavItem[] {
             icon: "userCheck",
           },
           {
+            label: isEn ? "Pickup & Delivery Features" : "Fitur Antar Jemput",
+            href: "/fitur/fitur-antar-jemput",
+            order: 3.5,
+            group: isEn ? "Daily transactions" : "Transaksi harian",
+            shortLabel: isEn ? "Pickup & Delivery" : "Antar Jemput",
+            desc: isEn ? "Record addresses and fees" : "Catat alamat dan biaya",
+            icon: "truck",
+          },
+          {
+            label: isEn ? "QRIS Features" : "Fitur QRIS",
+            href: "/fitur/fitur-qris",
+            order: 3.9,
+            group: isEn ? "Finance" : "Keuangan",
+            shortLabel: isEn ? "QRIS" : "QRIS",
+            desc: isEn ? "Accept QR payments" : "Terima pembayaran QR",
+            icon: "qrCode",
+          },
+          {
             label: isEn ? "Staff Features" : "Fitur Karyawan",
             href: "/fitur/fitur-karyawan",
             order: 7,
@@ -1036,8 +1054,10 @@ export type FeaturePageSpec = {
   eyebrow: string;
   headline: string;
   sub: string;
-  heroImage: string;
-  phoneMedia: { kind: "video"; src: string } | { kind: "image"; src: string };
+  /** Kosong bila belum ada tangkapan layar asli; halaman menampilkan ikon. */
+  heroImage?: string;
+  phoneMedia?: { kind: "video"; src: string } | { kind: "image"; src: string };
+  icon?: FeatureIconKey;
   cards: FeatureDetailCard[];
 };
 
@@ -1048,7 +1068,7 @@ export const FEATURE_PAGES_ID: FeaturePageSpec[] = [
     headline: "Atur Transaksi Lebih Cepat dan Efisien",
     sub: "Setiap transaksi tercatat otomatis sehingga memudahkan kontrol biaya bisnis Juragan.",
     heroImage: "/assets/fitur/fitur-layanan.webp",
-    phoneMedia: { kind: "video", src: "/video/fitur-layanan.mp4" },
+    phoneMedia: { kind: "image", src: "/assets/layar/fitur-layanan.webp" },
     cards: [
       {
         title: "Pengaturan Layanan Lebih Fleksibel",
@@ -1078,7 +1098,7 @@ export const FEATURE_PAGES_ID: FeaturePageSpec[] = [
     headline: "Kelola Pesanan Lebih Praktis dan Cepat",
     sub: "Mencatat setiap order secara otomatis sehingga lebih cepat, rapi, dan tanpa ribet.",
     heroImage: "/assets/fitur/fitur-pesanan.webp",
-    phoneMedia: { kind: "image", src: "/assets/fitur/konten-pesanan.webp" },
+    phoneMedia: { kind: "image", src: "/assets/layar/fitur-pesanan.webp" },
     cards: [
       {
         title: "Pencatatan Order Otomatis",
@@ -1087,7 +1107,7 @@ export const FEATURE_PAGES_ID: FeaturePageSpec[] = [
       },
       {
         title: "Pilihan Layanan Lebih Mudah",
-        desc: "Pilih layanan yang dibutuhkan pelanggan dengan cepat, mulai dari express sampai dry-wash.",
+        desc: "Pilih layanan yang dibutuhkan pelanggan dengan cepat dari daftar layanan yang sudah Juragan atur.",
         icon: "zap",
       },
       {
@@ -1108,7 +1128,7 @@ export const FEATURE_PAGES_ID: FeaturePageSpec[] = [
     headline: "Simpan & Kelola Data Pelanggan dengan Mudah",
     sub: "Data pelanggan tersimpan rapi, mudah dicari, dan siap dipakai untuk layanan lebih cepat.",
     heroImage: "/assets/fitur/fitur-pelanggan.webp",
-    phoneMedia: { kind: "image", src: "/assets/fitur/konten-pelanggan.webp" },
+    phoneMedia: { kind: "image", src: "/assets/layar/fitur-pelanggan.webp" },
     cards: [
       {
         title: "Informasi Pelanggan Tersimpan Rapi",
@@ -1138,7 +1158,7 @@ export const FEATURE_PAGES_ID: FeaturePageSpec[] = [
     headline: "Manajemen Data Karyawan Jadi Lebih Mudah",
     sub: "Tambahkan, atur, dan kelola akun karyawan dengan cepat untuk memudahkan pengawasan bisnis.",
     heroImage: "/assets/fitur/fitur-karyawan.webp",
-    phoneMedia: { kind: "image", src: "/assets/fitur/konten-karyawan.webp" },
+    phoneMedia: { kind: "image", src: "/assets/layar/fitur-karyawan.webp" },
     cards: [
       {
         title: "Pengelolaan Data Karyawan Lengkap",
@@ -1147,7 +1167,7 @@ export const FEATURE_PAGES_ID: FeaturePageSpec[] = [
       },
       {
         title: "Pengaturan Hak Akses Fleksibel",
-        desc: "Tentukan peran karyawan sebagai Admin, Employee, Kasir, atau Investor sesuai kebutuhan.",
+        desc: "Buat role sendiri dan atur menu yang bisa diakses tiap karyawan sesuai tugasnya.",
         icon: "sliders",
       },
       {
@@ -1168,7 +1188,7 @@ export const FEATURE_PAGES_ID: FeaturePageSpec[] = [
     headline: "Pantau Semua Pengeluaran Secara Efisien",
     sub: "Setiap transaksi tercatat otomatis sehingga memudahkan kontrol biaya bisnis Juragan.",
     heroImage: "/assets/fitur/fitur-pengeluaran.webp",
-    phoneMedia: { kind: "image", src: "/assets/fitur/konten-pengeluaran.webp" },
+    phoneMedia: { kind: "image", src: "/assets/layar/fitur-pengeluaran.webp" },
     cards: [
       {
         title: "Pencatatan Otomatis & Rapi",
@@ -1198,7 +1218,7 @@ export const FEATURE_PAGES_ID: FeaturePageSpec[] = [
     headline: "Kelola Laporan Usaha Lebih Mudah Tanpa Ribet",
     sub: "Semua data transaksi otomatis tersimpan dan bisa diakses kapan saja, sehingga laporan usaha selalu rapi dan teratur.",
     heroImage: "/assets/fitur/fitur-laporan-usaha.webp",
-    phoneMedia: { kind: "image", src: "/assets/fitur/konten-laporan.webp" },
+    phoneMedia: { kind: "image", src: "/assets/layar/fitur-laporan-usaha.webp" },
     cards: [
       {
         title: "Pemantauan Bisnis Lebih Mudah",
@@ -1226,13 +1246,13 @@ export const FEATURE_PAGES_ID: FeaturePageSpec[] = [
     slug: "fitur-top-up",
     eyebrow: "Fitur Top Up",
     headline: "Top Up Gampang, Bisnis Makin Lancar!",
-    sub: "Isi saldo kapan saja dengan proses cepat, praktis, dan aman untuk mendukung kelancaran usaha Juragan.",
+    sub: "Isi saldo untuk mengaktifkan atau memperpanjang membership outlet Juragan.",
     heroImage: "/assets/fitur/fitur-topup.webp",
-    phoneMedia: { kind: "image", src: "/assets/fitur/konten-topup.webp" },
+    phoneMedia: { kind: "image", src: "/assets/layar/fitur-top-up.webp" },
     cards: [
       {
         title: "Transparansi Status Transaksi",
-        desc: "Status top up ditampilkan jelas: Accepted, Pending, atau Cancelled.",
+        desc: "Status top up ditampilkan jelas, misalnya Menunggu pembayaran, Lunas, Kedaluwarsa, atau Dibatalkan.",
         icon: "arrowUpCircle",
       },
       {
@@ -1247,7 +1267,7 @@ export const FEATURE_PAGES_ID: FeaturePageSpec[] = [
       },
       {
         title: "Pengelolaan Saldo Lebih Aman",
-        desc: "Saldo Juragan terkelola dengan proses yang praktis dan aman.",
+        desc: "Saldo dipakai untuk aktivasi membership. Di sebagian perangkat, top up belum tersedia.",
         icon: "shield",
       },
     ],
@@ -1258,7 +1278,7 @@ export const FEATURE_PAGES_ID: FeaturePageSpec[] = [
     headline: "Riwayat Jelas, Keputusan Bisnis Jadi Lebih Mudah!",
     sub: "Cek riwayat transaksi dengan mudah, semua tercatat rapi untuk kelancaran usaha Juragan.",
     heroImage: "/assets/fitur/fitur-history.webp",
-    phoneMedia: { kind: "image", src: "/assets/fitur/konten-history.webp" },
+    phoneMedia: { kind: "image", src: "/assets/layar/fitur-history.webp" },
     cards: [
       {
         title: "Catatan Transaksi Lengkap",
@@ -1288,7 +1308,7 @@ export const FEATURE_PAGES_ID: FeaturePageSpec[] = [
     headline: "Kelola Banyak Outlet Sekaligus, Bisnis Makin Maksimal!",
     sub: "Kelola banyak outlet dalam satu akun, praktis dan aman untuk mendukung bisnis Juragan tetap lancar.",
     heroImage: "/assets/fitur/fitur-tambah-outlet.webp",
-    phoneMedia: { kind: "image", src: "/assets/fitur/konten-outlet.webp" },
+    phoneMedia: { kind: "image", src: "/assets/layar/fitur-tambah-outlet.webp" },
     cards: [
       {
         title: "Kelola Banyak Cabang Sekaligus",
@@ -1309,6 +1329,68 @@ export const FEATURE_PAGES_ID: FeaturePageSpec[] = [
         title: "Kontrol Bisnis Lebih Efisien",
         desc: "Pantau performa seluruh outlet secara praktis dari satu tempat.",
         icon: "radar",
+      },
+    ],
+  },
+  {
+    slug: "fitur-antar-jemput",
+    eyebrow: "Fitur Antar Jemput",
+    headline: "Jemput dan Antar Cucian, Tercatat Sekalian",
+    sub: "Alamat dan biaya jemput atau antar dicatat langsung di dalam pesanan, tanpa catatan terpisah.",
+    icon: "truck",
+    heroImage: "/assets/fitur/fitur-antar-jemput.webp",
+    phoneMedia: { kind: "image", src: "/assets/layar/fitur-antar-jemput.webp" },
+    cards: [
+      {
+        title: "Jemput, Antar, atau Keduanya",
+        desc: "Aktifkan layanan jemput dan antar sesuai kebutuhan tiap pelanggan.",
+        icon: "truck",
+      },
+      {
+        title: "Alamat Tersimpan di Pesanan",
+        desc: "Alamat jemput dan alamat antar dicatat terpisah pada setiap order.",
+        icon: "mapPin",
+      },
+      {
+        title: "Biaya Masuk ke Total",
+        desc: "Biaya antar jemput ikut dihitung dalam tagihan. Kosongkan jika layanannya gratis.",
+        icon: "receiptText",
+      },
+      {
+        title: "Kabari Pelanggan via WhatsApp",
+        desc: "Saat cucian siap, kirim pemberitahuan layanan antar ke WhatsApp pelanggan.",
+        icon: "messageCircle",
+      },
+    ],
+  },
+  {
+    slug: "fitur-qris",
+    eyebrow: "Fitur QRIS",
+    headline: "Terima Pembayaran QRIS Langsung dari Kasir",
+    sub: "Kode QR dibuat sesuai nominal tagihan dan status pembayarannya diperbarui otomatis di aplikasi.",
+    icon: "qrCode",
+    heroImage: "/assets/fitur/fitur-qris.webp",
+    phoneMedia: { kind: "image", src: "/assets/layar/fitur-qris.webp" },
+    cards: [
+      {
+        title: "QR Sesuai Nominal",
+        desc: "Setiap pesanan punya QRIS dengan jumlah tagihan yang sudah terisi.",
+        icon: "qrCode",
+      },
+      {
+        title: "Status Terpantau Otomatis",
+        desc: "Begitu pembayaran diterima, pesanan langsung tercatat lunas.",
+        icon: "radar",
+      },
+      {
+        title: "Bisa untuk Pelunasan",
+        desc: "Sisa tagihan pesanan juga bisa dilunasi lewat QRIS.",
+        icon: "wallet",
+      },
+      {
+        title: "Referensi Pembayaran Tersimpan",
+        desc: "Waktu bayar dan nomor referensi tampil setelah pembayaran berhasil.",
+        icon: "shield",
       },
     ],
   },
@@ -1357,7 +1439,7 @@ export const FEATURE_PAGES_EN: FeaturePageSpec[] = [
       {
         ...FEATURE_PAGES_ID[1].cards[1],
         title: "Simpler Service Selection",
-        desc: "Pick the exact service needed—from express turnaround to dry-wash—in seconds.",
+        desc: "Pick the service a customer needs quickly from the service list you have set up.",
       },
       {
         ...FEATURE_PAGES_ID[1].cards[2],
@@ -1413,7 +1495,7 @@ export const FEATURE_PAGES_EN: FeaturePageSpec[] = [
       {
         ...FEATURE_PAGES_ID[3].cards[1],
         title: "Flexible Role Permissions",
-        desc: "Assign roles such as Admin, Employee, Cashier, or Investor to fit your team.",
+        desc: "Create your own roles and choose which menus each staff member can access.",
       },
       {
         ...FEATURE_PAGES_ID[3].cards[2],
@@ -1487,12 +1569,12 @@ export const FEATURE_PAGES_EN: FeaturePageSpec[] = [
     ...FEATURE_PAGES_ID[6],
     eyebrow: "Top Up Features",
     headline: "Easy Top-Ups, Smooth Daily Operations!",
-    sub: "Top up deposit balances anytime with fast, practical, and transparent status tracking.",
+    sub: "Top up your balance to activate or extend your outlet membership.",
     cards: [
       {
         ...FEATURE_PAGES_ID[6].cards[0],
         title: "Clear Transaction Statuses",
-        desc: "Every top-up clearly shows Accepted, Pending, or Cancelled status.",
+        desc: "Top up status is shown clearly, such as Awaiting payment, Paid, Expired, or Cancelled.",
       },
       {
         ...FEATURE_PAGES_ID[6].cards[1],
@@ -1507,7 +1589,7 @@ export const FEATURE_PAGES_EN: FeaturePageSpec[] = [
       {
         ...FEATURE_PAGES_ID[6].cards[3],
         title: "Secure Balance Management",
-        desc: "Keep outlet and subscription balances protected and easy to verify.",
+        desc: "The balance is used to activate membership. Top up is not yet available on some devices.",
       },
     ],
   },
@@ -1564,6 +1646,68 @@ export const FEATURE_PAGES_EN: FeaturePageSpec[] = [
         ...FEATURE_PAGES_ID[8].cards[3],
         title: "Unified Performance Oversight",
         desc: "Monitor every branch's daily metrics efficiently from one dashboard.",
+      },
+    ],
+  },
+  {
+    slug: "fitur-antar-jemput",
+    eyebrow: "Pickup & Delivery Features",
+    headline: "Laundry Pickup and Delivery, Recorded With the Order",
+    sub: "Pickup or delivery addresses and fees are saved inside the order, with no separate notes.",
+    icon: "truck",
+    heroImage: "/assets/fitur/fitur-antar-jemput.webp",
+    phoneMedia: { kind: "image", src: "/assets/layar/fitur-antar-jemput.webp" },
+    cards: [
+      {
+        title: "Pickup, Delivery, or Both",
+        desc: "Turn pickup and delivery on as each customer needs.",
+        icon: "truck",
+      },
+      {
+        title: "Addresses Saved on the Order",
+        desc: "Pickup and delivery addresses are recorded separately on every order.",
+        icon: "mapPin",
+      },
+      {
+        title: "Fees Added to the Total",
+        desc: "Pickup and delivery fees are included in the bill. Leave empty if free.",
+        icon: "receiptText",
+      },
+      {
+        title: "Notify Customers on WhatsApp",
+        desc: "When laundry is ready, send a delivery notice to the customer on WhatsApp.",
+        icon: "messageCircle",
+      },
+    ],
+  },
+  {
+    slug: "fitur-qris",
+    eyebrow: "QRIS Features",
+    headline: "Accept QRIS Payments Right at the Cashier",
+    sub: "A QR code is generated for the exact bill amount and the payment status updates automatically in the app.",
+    icon: "qrCode",
+    heroImage: "/assets/fitur/fitur-qris.webp",
+    phoneMedia: { kind: "image", src: "/assets/layar/fitur-qris.webp" },
+    cards: [
+      {
+        title: "QR With the Exact Amount",
+        desc: "Every order gets a QRIS with the bill amount already filled in.",
+        icon: "qrCode",
+      },
+      {
+        title: "Automatic Status",
+        desc: "Once payment is received, the order is marked as paid.",
+        icon: "radar",
+      },
+      {
+        title: "Works for Settlements",
+        desc: "The remaining balance of an order can also be paid with QRIS.",
+        icon: "wallet",
+      },
+      {
+        title: "Payment Reference Saved",
+        desc: "Payment time and reference number are shown after a successful payment.",
+        icon: "shield",
       },
     ],
   },

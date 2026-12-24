@@ -8,6 +8,7 @@ import FeatureIcon from "./FeatureIcon";
 import SpotlightCard from "./react-bits/SpotlightCard";
 import { WASHER_CATEGORIES_EN, WASHER_CATEGORIES_ID } from "./siteData";
 import { WASHER_SHOTS } from "./washerShots";
+import FoamDivider from "./FoamDivider";
 
 export type WashingMachineHandle = {
   setScroll: (scrollY: number) => void;
@@ -236,11 +237,6 @@ const WashingMachine = forwardRef<WashingMachineHandle, { locale: Locale }>(({ l
       <h2 id="mesin-judul">
         {locale === "en" ? "The machine spins, features open up" : "Mesinnya bekerja, fiturnya terbuka"}
       </h2>
-      <p className="wash-sub">
-        {locale === "en"
-          ? "Just like freshly washed laundry, Piposmart's operational features open up ready for use."
-          : "Seperti cucian yang selesai dicuci, fitur Piposmart langsung terbuka siap dipakai juragan."}
-      </p>
 
       <div className="wash-track" ref={trackRef}>
         <div className="wash-sticky" ref={stickyRef}>
@@ -377,6 +373,7 @@ const WashingMachine = forwardRef<WashingMachineHandle, { locale: Locale }>(({ l
           </div>
         </div>
       </div>
+      <FoamDivider fill="#fff" />
     </section>
   );
 });

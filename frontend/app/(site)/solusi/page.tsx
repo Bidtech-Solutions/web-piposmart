@@ -46,11 +46,6 @@ export default async function SolusiPage() {
         <div className="sol-hero-grid">
           <div className="sol-hero-copy">
             <h1>{isEn ? "Your Business Solution!" : "Solusi Bisnis Anda!"}</h1>
-            <p className="sub">
-              {isEn
-                ? "From transactions to financial reports, everything runs smoothly. A modern cashier solution helping your laundry earn more every day!"
-                : "Dari transaksi hingga laporan, semua jadi simpel. Solusi kasir modern yang bantu bisnis laundry-mu makin untung setiap hari!"}
-            </p>
             <div className="cta">
               <a className="btn btn-solid" href={LINKS.playStore} target="_blank" rel="noopener noreferrer">
                 {isEn ? "Try Free Now" : "Coba Gratis Sekarang"}
@@ -121,10 +116,6 @@ export default async function SolusiPage() {
               </div>
 
               <div className="sol-row-copy">
-                <span className="sol-badge">
-                  <FeatureIcon name={sol.icon} />
-                  <span>{sol.label}</span>
-                </span>
                 <h2>{sol.headline}</h2>
                 <p className="sol-desc">{sol.desc}</p>
                 <ul className="sol-bullets">
@@ -156,11 +147,6 @@ export default async function SolusiPage() {
 
         <section className="page-sec sol-steps" data-reveal>
           <h2>{isEn ? "Workflow as simple as this" : "Alurnya sesederhana ini"}</h2>
-          <p className="sub">
-            {isEn
-              ? "From dirty laundry intake to financial reports, every step flows from the same POS entry."
-              : "Dari cucian masuk sampai laporan, semua jalan dari transaksi kasir yang sama."}
-          </p>
 
           <div className="langkah">
             {steps.map((st) => (

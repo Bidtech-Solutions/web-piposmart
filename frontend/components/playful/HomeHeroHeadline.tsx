@@ -90,8 +90,11 @@ function RotateLine({ words, fixedWord }: { words: string[]; fixedWord: string }
   );
 }
 
-export default function HomeHeroHeadline({ locale, reduce }: { locale: Locale; reduce: boolean }) {
+export default function HomeHeroHeadline({ locale }: { locale: Locale }) {
   const isEn = locale === "en";
+  const headline = isEn
+    ? "Laundry POS App for Business & Operations Management"
+    : "Aplikasi Kasir Manajemen Bisnis & Operasional Laundry";
   const words = isEn ? ROTATING_WORDS_EN : ROTATING_WORDS_ID;
   const line1 = isEn ? "Laundry POS" : "Aplikasi Kasir";
   const fixedWord = isEn ? "Manage" : "Manajemen";
@@ -104,17 +107,9 @@ export default function HomeHeroHeadline({ locale, reduce }: { locale: Locale; r
 
   return (
     <div className="copy">
+      {/* Desktop: kata berganti. Mobile: satu kalimat diam. Dipilih lewat CSS (.h1-desktop / .h1-mobile). */}
       <h1 id="headline">
-        {reduce ? (
-          <>
-            <span className="line">{line1}</span>
-            <span className="line">
-              {fixedWord} {words[0]}
-            </span>
-            <span className="line">{line3}</span>
-          </>
-        ) : (
-          <>
+        <span className="h1-desktop">
             <StaggerGate
               ms={120}
               placeholder={
@@ -167,8 +162,8 @@ export default function HomeHeroHeadline({ locale, reduce }: { locale: Locale; r
                 distance={34}
               />
             </StaggerGate>
-          </>
-        )}
+        </span>
+        <span className="h1-mobile">{headline}</span>
       </h1>
 
       <p className="sub">{subCopy}</p>

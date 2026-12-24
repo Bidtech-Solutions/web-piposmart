@@ -15,7 +15,9 @@ import {
   Layers,
   MessageCircle,
   MessageSquareText,
+  MapPin,
   Package,
+  QrCode,
   Radar,
   Receipt,
   ReceiptText,
@@ -26,6 +28,7 @@ import {
   Sparkles,
   Store,
   TrendingUp,
+  Truck,
   UserCheck,
   Users,
   Video,
@@ -65,6 +68,9 @@ const FEATURE_ICONS = {
   building2: Building2,
   helpCircle: HelpCircle,
   clipboardList: ClipboardList,
+  truck: Truck,
+  qrCode: QrCode,
+  mapPin: MapPin,
 } satisfies Record<string, LucideIcon>;
 
 export type FeatureIconKey = keyof typeof FEATURE_ICONS;

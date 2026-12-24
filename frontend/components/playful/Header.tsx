@@ -210,6 +210,7 @@ export default function Header({ locale }: { locale: Locale }) {
             <img className="red" src="/assets/img-2-red.png" alt="" />
           </span>
           Piposmart
+          <span className="logo-pro">PRO</span>
         </Link>
 
         <nav className="nav" id="nav" data-lenis-prevent aria-label={locale === "en" ? "Main menu" : "Menu utama"}>

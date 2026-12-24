@@ -1,14 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
-
-const subscribeReducedMotion = (cb: () => void) => {
-  const mql = window.matchMedia("(prefers-reduced-motion: reduce)");
-  mql.addEventListener("change", cb);
-  return () => mql.removeEventListener("change", cb);
-};
-const getReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const getServerReducedMotion = () => false;
+import { useEffect, useRef } from "react";
 
 import type { Locale } from "@/i18n";
 import { LINKS } from "./siteData";
@@ -47,8 +39,6 @@ export default function HomeTopStages({ locale }: { locale: Locale }) {
   const nextHeadRef = useRef<HTMLDivElement>(null);
   const nextStatsRef = useRef<HTMLDivElement>(null);
   const washerRef = useRef<WashingMachineHandle>(null);
-
-  const reduce = useSyncExternalStore(subscribeReducedMotion, getReducedMotion, getServerReducedMotion);
 
   useEffect(() => {
     const isReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -191,7 +181,7 @@ export default function HomeTopStages({ locale }: { locale: Locale }) {
         <FoamDivider />
 
         <div className="hero-inner">
-          <HomeHeroHeadline locale={locale} reduce={reduce} />
+          <HomeHeroHeadline locale={locale} />
         </div>
         <div className="hero-phone-space" aria-hidden="true" />
       </section>
@@ -202,7 +192,6 @@ export default function HomeTopStages({ locale }: { locale: Locale }) {
         <div className="next-sticky">
           <div className="next-head" id="next-head" ref={nextHeadRef}>
             <h2>{isEn ? "Today at your laundry" : "Hari ini di laundry kamu"}</h2>
-            <p>{isEn ? "Check revenue and live orders the moment you open the app." : "Cek omzet dan pesanan saat membuka aplikasi."}</p>
           </div>
 
           <div className="next-stats" id="next-stats" ref={nextStatsRef}>
@@ -226,7 +215,7 @@ export default function HomeTopStages({ locale }: { locale: Locale }) {
             </div>
             <div className="lab">{isEn ? "Laundry partners" : "Partner laundry"}</div>
             <p className="desc">
-              {isEn ? "Laundries showcased as verified partners on Piposmart." : "Laundry yang sudah tampil sebagai partner di situs Piposmart."}
+              {isEn ? "Laundries that have partnered with Piposmart." : "Laundry yang sudah menjadi partner Piposmart."}
             </p>
           </div>
 
@@ -249,7 +238,7 @@ export default function HomeTopStages({ locale }: { locale: Locale }) {
             </div>
             <div className="lab">{isEn ? "Operational features" : "Fitur operasional"}</div>
             <p className="desc">
-              {isEn ? "From customer deposits to loyalty analytics inside one app." : "Dari deposit pelanggan sampai laporan loyalitas, dalam satu aplikasi."}
+              {isEn ? "Manage your laundry needs in one app." : "Kelola kebutuhan laundry dalam satu aplikasi."}
             </p>
           </div>
 
@@ -269,7 +258,7 @@ export default function HomeTopStages({ locale }: { locale: Locale }) {
             </div>
             <div className="lab">{isEn ? "Automated reports" : "Laporan otomatis"}</div>
             <p className="desc">
-              {isEn ? "Profit, receivables, to customer loyalty compiled automatically." : "Keuntungan, piutang, sampai loyalitas — tersusun sendiri tanpa rekap manual."}
+              {isEn ? "Profit and receivables without manual recaps." : "Keuntungan dan piutang tanpa rekap manual."}
             </p>
           </div>
 
@@ -293,7 +282,7 @@ export default function HomeTopStages({ locale }: { locale: Locale }) {
             </div>
             <div className="lab">{isEn ? "Free trial" : "Coba gratis"}</div>
             <p className="desc">
-              {isEn ? "Try every single feature freely before committing to a plan." : "Semua fitur bisa dicoba dulu sebelum juragan berlangganan."}
+              {isEn ? "Try every feature before subscribing." : "Coba semua fitur sebelum berlangganan."}
             </p>
           </div>
         </div>
@@ -315,12 +304,11 @@ export default function HomeTopStages({ locale }: { locale: Locale }) {
 
           {/* Penjelasan singkat tentang Piposmart. */}
           <div className="six-about">
-            <p className="six-about-kicker">{isEn ? "About Piposmart" : "Tentang Piposmart"}</p>
             <h2 id="fitur-judul">{isEn ? "One app for every laundry task" : "Satu aplikasi untuk semua urusan laundry"}</h2>
             <p>
               {isEn
-                ? "Piposmart is a cashier and management app for laundries. Record orders, manage customer deposits, and track revenue and expenses, with reports compiled automatically."
-                : "Piposmart adalah aplikasi kasir dan manajemen laundry. Catat pesanan, kelola deposit pelanggan, dan pantau omzet serta pengeluaran, dengan laporan yang tersusun otomatis."}
+                ? "Record orders, manage customers, and track laundry revenue with automatic reports in one app."
+                : "Catat pesanan, kelola pelanggan, dan pantau omzet laundry dengan laporan otomatis dalam satu aplikasi."}
             </p>
             <a href={LINKS.playStore} target="_blank" rel="noopener noreferrer">
               {isEn ? "14-Day Free Trial" : "Coba Gratis 14 Hari"}
