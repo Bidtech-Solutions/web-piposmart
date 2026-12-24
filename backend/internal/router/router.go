@@ -67,6 +67,8 @@ func New(cfg *config.Config, h *handlers.Handler) *gin.Engine {
 		admin.POST("/devices", h.CreateDevice)
 		admin.PUT("/devices/:id", h.UpdateDevice)
 		admin.DELETE("/devices/:id", h.DeleteDevice)
+
+		h.RegisterContent(v1, admin)
 	}
 
 	return r

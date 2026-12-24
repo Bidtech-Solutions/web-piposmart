@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 
 import ArticleComments from "@/components/articles/ArticleComments";
 import ArticleDetail, { type CategoryCount } from "@/components/articles/ArticleDetail";
-import FinalCta from "@/components/shared/FinalCta";
+import { PlayfulPageCta } from "@/components/playful/PageChrome";
 import { ApiError, commentsApi, postsApi, safe, type Post } from "@/lib/api";
 import { postToArticle, sampleArticles, sampleBySlug } from "@/lib/articles";
 import { getI18n } from "@/lib/locale";
@@ -125,7 +125,7 @@ export default async function ArticlePage({ params }: PageProps<"/artikel/[slug]
   );
 
   return (
-    <div className="bg-background">
+    <div className="article-detail-wrap">
       <ArticleDetail
         slug={slug}
         title={title}
@@ -175,7 +175,7 @@ export default async function ArticlePage({ params }: PageProps<"/artikel/[slug]
           ))
         )}
       </ArticleDetail>
-      <FinalCta t={t} />
+      <PlayfulPageCta locale={locale} />
     </div>
   );
 }

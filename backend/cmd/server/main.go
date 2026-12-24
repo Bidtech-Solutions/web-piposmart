@@ -37,6 +37,10 @@ func main() {
 	if err := seed.Admin(db, cfg); err != nil {
 		fatal("seed admin", err)
 	}
+	if err := seed.Content(db); err != nil {
+		// Data awal bukan syarat situs berjalan.
+		slog.Error("seed content", "err", err)
+	}
 
 	st, err := storage.New(cfg)
 	if err != nil {

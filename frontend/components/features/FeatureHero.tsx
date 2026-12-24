@@ -1,6 +1,7 @@
 import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
 
+import FeatureIcon, { type FeatureIconKey } from "@/components/playful/FeatureIcon";
 import type { Dictionary } from "@/i18n";
 import { routes } from "@/lib/nav";
 import { whatsappLink } from "@/lib/site";
@@ -10,13 +11,15 @@ type Props = {
   title: string;
   subtitle: string;
   body: string;
-  image: StaticImageData;
+  image?: StaticImageData;
+  /** Dipakai bila belum ada gambar. */
+  icon?: FeatureIconKey;
   /** Dalam slide daftar fitur: tidak semua gambar perlu prioritas. */
   priority?: boolean;
   compact?: boolean;
 };
 
-export default function FeatureHero({ t, title, subtitle, body, image, priority = true, compact = false }: Props) {
+export default function FeatureHero({ t, title, subtitle, body, image, priority = true, compact = false, icon = "sliders" }: Props) {
   const h = t.home.hero;
   return (
     <section className={`overflow-x-clip bg-white px-4 ${compact ? "py-5 sm:py-8 lg:py-14" : "py-8 sm:py-10 lg:py-24"}`}>
@@ -30,7 +33,7 @@ export default function FeatureHero({ t, title, subtitle, body, image, priority 
           <div className="mt-5 flex flex-wrap justify-center gap-2.5 sm:mt-8 sm:gap-3 lg:justify-start">
             <Link
               href={routes.tryFree}
-              className="rounded-[6px] border border-brand-dark px-4 py-2.5 text-sm font-medium text-brand-dark hover:bg-brand-dark hover:text-white sm:px-6 sm:py-3 sm:text-[15px]"
+              className="fd-btn-outline rounded-full border border-brand-dark px-4 py-2.5 text-sm font-medium text-brand-dark hover:bg-brand-dark hover:text-white sm:px-6 sm:py-3 sm:text-[15px]"
             >
               {h.cta}
             </Link>
@@ -38,7 +41,7 @@ export default function FeatureHero({ t, title, subtitle, body, image, priority 
               href={whatsappLink(h.demoMessage)}
               target="_blank"
               rel="noopener noreferrer"
-              className="rounded-[6px] bg-brand-dark px-4 py-2.5 text-sm font-medium text-white hover:opacity-90 sm:px-6 sm:py-3 sm:text-[15px]"
+              className="fd-btn-solid rounded-full bg-brand-dark px-4 py-2.5 text-sm font-medium text-white hover:opacity-90 sm:px-6 sm:py-3 sm:text-[15px]"
             >
               {h.demo}
             </a>
@@ -52,13 +55,22 @@ export default function FeatureHero({ t, title, subtitle, body, image, priority 
               aria-hidden="true"
               className="absolute inset-0 translate-x-3 translate-y-3 rotate-2 rounded-[24px] bg-[linear-gradient(135deg,var(--brand)_0%,var(--brand-purple)_100%)] lg:translate-x-6 lg:translate-y-6 lg:rotate-3 lg:rounded-[28px]"
             />
-            <Image
-              src={image}
-              alt={`${title} - ${subtitle}`}
-              priority={priority}
-              sizes="(min-width: 1024px) 580px, 100vw"
-              className="relative h-auto w-full rounded-[24px] lg:rounded-[28px]"
-            />
+            {image ? (
+              <Image
+                src={image}
+                alt={`${title} - ${subtitle}`}
+                priority={priority}
+                sizes="(min-width: 1024px) 580px, 100vw"
+                className="relative h-auto w-full rounded-[24px] lg:rounded-[28px]"
+              />
+            ) : (
+              <div
+                aria-hidden="true"
+                className="relative grid aspect-[4/3] w-full place-items-center rounded-[24px] bg-[#fff5f6] text-brand lg:rounded-[28px]"
+              >
+                <FeatureIcon name={icon} className="h-auto w-1/3" />
+              </div>
+            )}
           </div>
         </div>
       </div>

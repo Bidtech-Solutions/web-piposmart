@@ -1,19 +1,21 @@
 import type { ReactNode } from "react";
 
-import FloatingActions from "@/components/layout/FloatingActions";
-import Footer from "@/components/layout/Footer";
-import Header from "@/components/layout/Header";
-import { getI18n } from "@/lib/locale";
-import { whatsappLink } from "@/lib/site";
+import Footer from "@/components/playful/Footer";
+import Header from "@/components/playful/Header";
+import RevealObserver from "@/components/playful/RevealObserver";
+import SmoothScroll from "@/components/playful/SmoothScroll";
+import { getLocale } from "@/lib/locale";
+import "./playful.css";
 
 export default async function SiteLayout({ children }: { children: ReactNode }) {
-  const { locale, t } = await getI18n();
+  const locale = await getLocale();
   return (
-    <>
-      <Header t={t} locale={locale} />
+    <div className="site-shell flex min-h-screen flex-col">
+      <SmoothScroll />
+      <RevealObserver />
+      <Header locale={locale} />
       <main className="flex-1">{children}</main>
-      <Footer t={t} />
-      <FloatingActions whatsappHref={whatsappLink("")} whatsappLabel="WhatsApp" topLabel={t.ui.top} />
-    </>
+      <Footer locale={locale} />
+    </div>
   );
 }

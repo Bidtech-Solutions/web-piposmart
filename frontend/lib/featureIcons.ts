@@ -1,5 +1,7 @@
 import type { StaticImageData } from "next/image";
 
+import type { FeatureIconKey } from "@/components/playful/FeatureIcon";
+
 import ic_layanan_1 from "@/assets/icons/fitur/layanan-1.svg";
 import ic_layanan_2 from "@/assets/icons/fitur/layanan-2.svg";
 import ic_layanan_3 from "@/assets/icons/fitur/layanan-3.svg";
@@ -38,7 +40,9 @@ import ic_tambah_outlet_3 from "@/assets/icons/fitur/tambah-outlet-3.svg";
 import ic_tambah_outlet_4 from "@/assets/icons/fitur/tambah-outlet-4.svg";
 
 // Ikon putih per blok (diambil dari situs lama), dirender di atas lingkaran gradien. Urutan = featureDetail.items[slug].blocks.
-export const featureIcons: Record<string, StaticImageData[]> = {
+export const featureIcons: Record<string, (StaticImageData | FeatureIconKey)[]> = {
+  "antar-jemput": ["truck", "mapPin", "receiptText", "messageCircle"],
+  qris: ["qrCode", "radar", "wallet", "shield"],
   layanan: [ic_layanan_1, ic_layanan_2, ic_layanan_3, ic_layanan_4] as StaticImageData[],
   pesanan: [ic_pesanan_1, ic_pesanan_2, ic_pesanan_3, ic_pesanan_4] as StaticImageData[],
   pelanggan: [ic_pelanggan_1, ic_pelanggan_2, ic_pelanggan_3, ic_pelanggan_4] as StaticImageData[],

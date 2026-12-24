@@ -52,5 +52,16 @@ func Connect(cfg *config.Config) (*gorm.DB, error) {
 // Migrate runs GORM AutoMigrate for all models.
 // Switch to versioned migrations (e.g. golang-migrate) when the schema needs data changes.
 func Migrate(db *gorm.DB) error {
-	return db.AutoMigrate(models.All()...)
+	// Kolom posts.type baru: tulisan promo lama ditandai sekali saja, saat kolomnya pertama dibuat.
+	m := db.Migrator()
+	backfill := m.HasTable(&models.Post{}) && !m.HasColumn(&models.Post{}, "type")
+	if err := db.AutoMigrate(models.All()...); err != nil {
+		return err
+	}
+	if !backfill {
+		return nil
+	}
+	return db.Model(&models.Post{}).
+		Where("featured_promo = ? OR LOWER(category) = ?", true, "promo").
+		UpdateColumn("type", models.PostTypePromo).Error
 }

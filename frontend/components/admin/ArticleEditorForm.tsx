@@ -15,9 +15,14 @@ import RichTextEditor from "./RichTextEditor";
 
 type Props = {
   initial?: Post;
+  kind?: "article" | "promo";
 };
 
-export default function ArticleEditorForm({ initial }: Props) {
+export default function ArticleEditorForm({ initial, kind = "article" }: Props) {
+  // Tulisan lama membawa jenisnya sendiri.
+  const type = initial?.type ?? kind;
+  const isPromo = type === "promo";
+  const base = isPromo ? "/admin/promo" : "/admin/artikel";
   const router = useRouter();
   const isEdit = Boolean(initial);
 
@@ -25,7 +30,7 @@ export default function ArticleEditorForm({ initial }: Props) {
   const [slug, setSlug] = useState(initial?.slug ?? "");
   const [slugTouched, setSlugTouched] = useState(Boolean(initial));
   const [locale, setLocale] = useState<"id" | "en">((initial?.locale as "id" | "en") ?? "id");
-  const [category, setCategory] = useState(initial?.category ?? "");
+  const [category, setCategory] = useState(initial?.category ?? (isPromo ? "Promo" : ""));
   const [excerpt, setExcerpt] = useState(initial?.excerpt ?? "");
   const [content, setContent] = useState(initial?.content ?? "<p></p>");
   const [coverUrl, setCoverUrl] = useState(initial?.cover_url ?? "");
@@ -85,6 +90,7 @@ export default function ArticleEditorForm({ initial }: Props) {
     try {
       const payload = {
         title: cleanTitle,
+        type,
         slug: cleanSlug,
         locale,
         category: category.trim(),
@@ -116,7 +122,7 @@ export default function ArticleEditorForm({ initial }: Props) {
           published: targetStatus === "published" ? "1" : "0",
           slug: created.slug,
         });
-        router.replace(`/admin/artikel?${sp.toString()}`);
+        router.replace(`${base}?${sp.toString()}`);
         router.refresh();
       }
     } catch (err) {
@@ -140,7 +146,7 @@ export default function ArticleEditorForm({ initial }: Props) {
     setError("");
     try {
       await adminApi.deletePost(initial.id);
-      router.replace("/admin/artikel?notice=deleted");
+      router.replace(`${base}?notice=deleted`);
       router.refresh();
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Gagal menghapus artikel.";
@@ -156,17 +162,17 @@ export default function ArticleEditorForm({ initial }: Props) {
       <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-gray-200/80 bg-white px-4 py-3 sm:px-6">
         <div className="flex items-center gap-2 text-sm">
           <Link
-            href="/admin/artikel"
+            href={base}
             aria-label="Kembali ke daftar artikel"
             className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 transition hover:bg-gray-100 hover:text-gray-900"
           >
             <ArrowLeft className="h-4 w-4" />
           </Link>
-          <Link href="/admin/artikel" className="text-gray-500 hover:text-gray-900">
-            Artikel
+          <Link href={base} className="text-gray-500 hover:text-gray-900">
+            {isPromo ? "Promo" : "Artikel"}
           </Link>
           <span className="text-gray-300">/</span>
-          <span className="font-semibold text-gray-900">{isEdit ? "Edit artikel" : "Artikel baru"}</span>
+          <span className="font-semibold text-gray-900">{isEdit ? (isPromo ? "Edit promo" : "Edit artikel") : isPromo ? "Promo baru" : "Artikel baru"}</span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -454,38 +460,40 @@ export default function ArticleEditorForm({ initial }: Props) {
             </div>
 
             {/* Promo Menarik Beranda */}
-            <div className="rounded-xl border border-red-100 bg-[#fff7f7] p-3.5">
-              <label className="flex cursor-pointer items-start justify-between gap-3">
-                <div>
-                  <div className="text-xs font-bold text-gray-900">Promo Menarik Beranda</div>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-gray-500">
-                    Tampilkan artikel ini pada slider Promo Menarik di Beranda & halaman Harga.
-                  </p>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={featuredPromo}
-                  onChange={(e) => setFeaturedPromo(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 shrink-0 accent-brand"
-                />
-              </label>
-              {featuredPromo && (
-                <div className="mt-3 border-t border-red-100 pt-2.5">
-                  <label htmlFor="post-promo-order" className="block text-[11px] font-semibold text-gray-700">
-                    Urutan Tampil (angka kecil tampil duluan)
-                  </label>
+            {isPromo && (
+              <div className="rounded-xl border border-red-100 bg-[#fff7f7] p-3.5">
+                <label className="flex cursor-pointer items-start justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-bold text-gray-900">Promo Menarik Beranda</div>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-gray-500">
+                      Tampilkan artikel ini pada slider Promo Menarik di Beranda & halaman Harga.
+                    </p>
+                  </div>
                   <input
-                    id="post-promo-order"
-                    type="number"
-                    min={0}
-                    max={999}
-                    value={promoOrder}
-                    onChange={(e) => setPromoOrder(Number(e.target.value) || 0)}
-                    className="mt-1 block w-24 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-900 outline-none focus:border-brand"
+                    type="checkbox"
+                    checked={featuredPromo}
+                    onChange={(e) => setFeaturedPromo(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-brand"
                   />
-                </div>
-              )}
-            </div>
+                </label>
+                {featuredPromo && (
+                  <div className="mt-3 border-t border-red-100 pt-2.5">
+                    <label htmlFor="post-promo-order" className="block text-[11px] font-semibold text-gray-700">
+                      Urutan Tampil (angka kecil tampil duluan)
+                    </label>
+                    <input
+                      id="post-promo-order"
+                      type="number"
+                      min={0}
+                      max={999}
+                      value={promoOrder}
+                      onChange={(e) => setPromoOrder(Number(e.target.value) || 0)}
+                      className="mt-1 block w-24 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-900 outline-none focus:border-brand"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Status */}
             <div>

@@ -41,6 +41,8 @@ const id = {
     featureLinks: [
       "Fitur Layanan",
       "Fitur Pesanan",
+      "Fitur Antar Jemput",
+      "Fitur QRIS",
       "Fitur Pelanggan",
       "Fitur Karyawan",
       "Fitur Pengeluaran",
@@ -246,9 +248,31 @@ const id = {
         body: "Mencatat setiap order secara otomatis sehingga lebih cepat, rapi, dan tanpa ribet.",
         blocks: [
           { title: "Pencatatan Order Otomatis", body: "Setiap pesanan pelanggan langsung tersimpan rapi tanpa perlu menulis manual." },
-          { title: "Pilihan Layanan Lebih Mudah", body: "Pilih layanan yang dibutuhkan pelanggan dengan cepat, mulai dari express sampai dry-wash." },
+          { title: "Pilihan Layanan Lebih Mudah", body: "Pilih layanan yang dibutuhkan pelanggan dengan cepat dari daftar layanan yang sudah Juragan atur." },
           { title: "Transaksi Lebih Cepat dan Akurat", body: "Total biaya dihitung otomatis, termasuk harga per kilogram, sehingga minim salah hitung." },
           { title: "Pantau Order Secara Real-Time", body: "Status setiap pesanan bisa dilihat kapan saja agar Juragan selalu tahu progres cucian." },
+        ],
+      },
+      "antar-jemput": {
+        title: "Fitur Antar Jemput",
+        subtitle: "Jemput dan Antar Cucian, Tercatat Sekalian",
+        body: "Alamat dan biaya jemput atau antar dicatat langsung di dalam pesanan, tanpa catatan terpisah.",
+        blocks: [
+          { title: "Jemput, Antar, atau Keduanya", body: "Aktifkan layanan jemput dan antar sesuai kebutuhan tiap pelanggan." },
+          { title: "Alamat Tersimpan di Pesanan", body: "Alamat jemput dan alamat antar dicatat terpisah pada setiap order." },
+          { title: "Biaya Masuk ke Total", body: "Biaya antar jemput ikut dihitung dalam tagihan. Kosongkan jika layanannya gratis." },
+          { title: "Kabari Pelanggan via WhatsApp", body: "Saat cucian siap, kirim pemberitahuan layanan antar ke WhatsApp pelanggan." },
+        ],
+      },
+      qris: {
+        title: "Fitur QRIS",
+        subtitle: "Terima Pembayaran QRIS Langsung dari Kasir",
+        body: "Kode QR dibuat sesuai nominal tagihan dan status pembayarannya diperbarui otomatis di aplikasi.",
+        blocks: [
+          { title: "QR Sesuai Nominal", body: "Setiap pesanan punya QRIS dengan jumlah tagihan yang sudah terisi." },
+          { title: "Status Terpantau Otomatis", body: "Begitu pembayaran diterima, pesanan langsung tercatat lunas." },
+          { title: "Bisa untuk Pelunasan", body: "Sisa tagihan pesanan juga bisa dilunasi lewat QRIS." },
+          { title: "Referensi Pembayaran Tersimpan", body: "Waktu bayar dan nomor referensi tampil setelah pembayaran berhasil." },
         ],
       },
       pelanggan: {
@@ -268,7 +292,7 @@ const id = {
         body: "Tambahkan, atur, dan kelola akun karyawan dengan cepat untuk memudahkan pengawasan bisnis.",
         blocks: [
           { title: "Pengelolaan Data Karyawan Lengkap", body: "Email, tanggal masuk, dan peran setiap karyawan tersimpan rapi dan mudah dicari." },
-          { title: "Pengaturan Hak Akses Fleksibel", body: "Tentukan peran karyawan sebagai Admin, Employee, Kasir, atau Investor sesuai kebutuhan." },
+          { title: "Pengaturan Hak Akses Fleksibel", body: "Buat role sendiri dan atur menu yang bisa diakses tiap karyawan sesuai tugasnya." },
           { title: "Kontrol Otorisasi Fitur", body: "Batasi akses ke transaksi, laporan, dan keuangan agar data usaha tetap aman." },
           { title: "Manajemen Lebih Praktis", body: "Tambah, ubah, atau nonaktifkan akun karyawan kapan saja langsung dari aplikasi." },
         ],
@@ -298,12 +322,12 @@ const id = {
       "top-up": {
         title: "Fitur Top Up",
         subtitle: "Top up gampang, bisnis makin lancar!",
-        body: "Isi saldo kapan saja dengan proses cepat, praktis, dan aman untuk mendukung kelancaran usaha Juragan.",
+        body: "Isi saldo untuk mengaktifkan atau memperpanjang membership outlet Juragan.",
         blocks: [
-          { title: "Transparansi Status Transaksi", body: "Status top up ditampilkan jelas: Accepted, Pending, atau Cancelled." },
+          { title: "Transparansi Status Transaksi", body: "Status top up ditampilkan jelas, misalnya Menunggu pembayaran, Lunas, Kedaluwarsa, atau Dibatalkan." },
           { title: "Kontrol Transaksi Lebih Baik", body: "Top up yang masih pending bisa dibatalkan atau dilanjutkan pembayarannya." },
           { title: "Riwayat Jelas dan Rinci", body: "Nominal, metode pembayaran, dan tanggal setiap top up tersimpan rapi." },
-          { title: "Pengelolaan Saldo Lebih Aman", body: "Saldo Juragan terkelola dengan proses yang praktis dan aman." },
+          { title: "Pengelolaan Saldo Lebih Aman", body: "Saldo dipakai untuk aktivasi membership. Di sebagian perangkat, top up belum tersedia." },
         ],
       },
       history: {

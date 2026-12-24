@@ -2,11 +2,14 @@
 // - Server components call the backend directly over the Docker network (API_INTERNAL_URL).
 // - Browser code calls the same-origin "/api" path (Traefik in prod, Next rewrite in dev).
 
+export type PostType = "article" | "promo";
+
 export type Post = {
   id: number;
   slug: string;
   locale: string;
   title: string;
+  type?: PostType;
   category?: string;
   excerpt: string;
   content: string;
@@ -47,9 +50,10 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const postsApi = {
-  list: (locale: string, page = 1, limit = 10, featuredPromo = false) => {
+  list: (locale: string, page = 1, limit = 10, featuredPromo = false, type?: PostType) => {
     const sp = new URLSearchParams({ locale, page: String(page), limit: String(limit) });
     if (featuredPromo) sp.set("featured_promo", "true");
+    if (type) sp.set("type", type);
     return api<Paginated<Post>>(`/api/v1/posts?${sp.toString()}`, { cache: "no-store" });
   },
   get: (slug: string, locale: string) =>
@@ -73,6 +77,54 @@ export type Device = {
 
 export const devicesApi = {
   list: () => api<{ data: Device[]; total: number }>("/api/v1/devices", { cache: "no-store" }),
+};
+
+export type Partner = {
+  id: number;
+  name: string;
+  logo_url: string;
+  sort_order: number;
+  active: boolean;
+};
+
+export type Plan = {
+  id: number;
+  name: string;
+  featured: boolean;
+  price: string;
+  strike_price: string;
+  subtitle: string;
+  period: string;
+  monthly_eq: string;
+  bullets: string;
+  cta_label: string;
+  subtitle_en: string;
+  period_en: string;
+  monthly_eq_en: string;
+  bullets_en: string;
+  cta_label_en: string;
+  wa_url: string;
+  sort_order: number;
+  active: boolean;
+};
+
+export type Customer = {
+  id: number;
+  name: string;
+  city: string;
+  story: string;
+  photo_url: string;
+  consent: boolean;
+  sort_order: number;
+  active: boolean;
+};
+
+const listPublic = <T>(path: string) => api<{ data: T[]; total: number }>(path, { cache: "no-store" });
+
+export const contentApi = {
+  partners: () => listPublic<Partner>("/api/v1/partners"),
+  plans: () => listPublic<Plan>("/api/v1/plans"),
+  customers: () => listPublic<Customer>("/api/v1/customers"),
 };
 
 export type ContactInquiryPayload = {
