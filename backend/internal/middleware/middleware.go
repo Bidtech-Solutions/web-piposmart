@@ -13,8 +13,9 @@ import (
 )
 
 const (
-	CtxUserID = "user_id"
-	CtxRole   = "role"
+	CtxUserID      = "user_id"
+	CtxRole        = "role"
+	CtxPermissions = "permissions"
 )
 
 // CORS allows the configured origins. In production the frontend and API share
@@ -54,10 +55,15 @@ func RequireAuth(jwtm *auth.JWTManager, db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 		role := claims.Role
+		perms := models.DefaultPermissions(role)
 		if db != nil {
 			var user models.User
-			if err := db.Select("id", "role", "token_version").First(&user, claims.UserID).Error; err != nil {
+			if err := db.Select("id", "role", "active", "permissions", "token_version").First(&user, claims.UserID).Error; err != nil {
 				c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid or expired token"})
+				return
+			}
+			if !user.Active {
+				c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "account access has been revoked"})
 				return
 			}
 			expectedVersion := user.TokenVersion
@@ -69,11 +75,30 @@ func RequireAuth(jwtm *auth.JWTManager, db *gorm.DB) gin.HandlerFunc {
 				return
 			}
 			role = user.Role
+			perms = user.EffectivePermissions()
 		}
 		c.Set(CtxUserID, claims.UserID)
 		c.Set(CtxRole, role)
+		c.Set(CtxPermissions, perms)
 		c.Next()
 	}
+}
+
+// HasPermission reports whether the authenticated user holds perm.
+// Master users always have all permissions.
+func HasPermission(c *gin.Context, perm string) bool {
+	if c.GetString(CtxRole) == models.RoleMaster {
+		return true
+	}
+	raw, ok := c.Get(CtxPermissions)
+	if !ok {
+		return false
+	}
+	perms, ok := raw.([]string)
+	if !ok {
+		return false
+	}
+	return slices.Contains(perms, perm)
 }
 
 // RequireRole must run after RequireAuth.
@@ -84,5 +109,22 @@ func RequireRole(roles ...string) gin.HandlerFunc {
 			return
 		}
 		c.Next()
+	}
+}
+
+// RequireAnyPermission allows master or any user holding at least one listed permission.
+func RequireAnyPermission(perms ...string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if c.GetString(CtxRole) == models.RoleMaster {
+			c.Next()
+			return
+		}
+		for _, p := range perms {
+			if HasPermission(c, p) {
+				c.Next()
+				return
+			}
+		}
+		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "forbidden"})
 	}
 }

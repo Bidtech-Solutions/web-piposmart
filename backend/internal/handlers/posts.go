@@ -106,13 +106,37 @@ func (h *Handler) TrackPostView(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+func permForPostType(postKind string) string {
+	if postKind == models.PostTypePromo {
+		return models.PermPromo
+	}
+	return models.PermArtikel
+}
+
 // AdminListPosts — auth: GET /api/v1/admin/posts?q=&status=&locale=&category=&page=1&limit=10
 func (h *Handler) AdminListPosts(c *gin.Context) {
 	page, limit := pagination(c)
 	q := h.DB.Model(&models.Post{})
 
+	canArticle := middleware.HasPermission(c, models.PermArtikel)
+	canPromo := middleware.HasPermission(c, models.PermPromo)
+
 	if kind := postType(c); kind != "" {
+		if !middleware.HasPermission(c, permForPostType(kind)) {
+			respondError(c, http.StatusForbidden, "forbidden")
+			return
+		}
 		q = q.Where("type = ?", kind)
+	} else {
+		if !canArticle && !canPromo {
+			respondError(c, http.StatusForbidden, "forbidden")
+			return
+		}
+		if canArticle && !canPromo {
+			q = q.Where("type = ?", models.PostTypeArticle)
+		} else if !canArticle && canPromo {
+			q = q.Where("type = ?", models.PostTypePromo)
+		}
 	}
 	if status := strings.TrimSpace(c.Query("status")); status != "" {
 		q = q.Where("status = ?", status)
@@ -151,6 +175,10 @@ func (h *Handler) AdminGetPost(c *gin.Context) {
 		return
 	} else if err != nil {
 		respondError(c, http.StatusInternalServerError, "database error")
+		return
+	}
+	if !middleware.HasPermission(c, permForPostType(post.Type)) {
+		respondError(c, http.StatusForbidden, "forbidden")
 		return
 	}
 	c.JSON(http.StatusOK, post)
@@ -196,6 +224,10 @@ func (h *Handler) CreatePost(c *gin.Context) {
 	}
 	post := models.Post{Type: models.PostTypeArticle, Locale: "id", Status: models.PostStatusDraft, AuthorID: c.GetUint(middleware.CtxUserID)}
 	applyPost(&post, req)
+	if !middleware.HasPermission(c, permForPostType(post.Type)) {
+		respondError(c, http.StatusForbidden, "forbidden")
+		return
+	}
 	if err := h.DB.Create(&post).Error; err != nil {
 		respondError(c, http.StatusConflict, "could not create post (slug may already exist)")
 		return
@@ -209,12 +241,20 @@ func (h *Handler) UpdatePost(c *gin.Context) {
 		respondError(c, http.StatusNotFound, "post not found")
 		return
 	}
+	if !middleware.HasPermission(c, permForPostType(post.Type)) {
+		respondError(c, http.StatusForbidden, "forbidden")
+		return
+	}
 	var req postRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 	applyPost(&post, req)
+	if !middleware.HasPermission(c, permForPostType(post.Type)) {
+		respondError(c, http.StatusForbidden, "forbidden")
+		return
+	}
 	if err := h.DB.Save(&post).Error; err != nil {
 		respondError(c, http.StatusConflict, "could not update post")
 		return
@@ -223,7 +263,20 @@ func (h *Handler) UpdatePost(c *gin.Context) {
 }
 
 func (h *Handler) DeletePost(c *gin.Context) {
-	if err := h.DB.Delete(&models.Post{}, c.Param("id")).Error; err != nil {
+	var post models.Post
+	if err := h.DB.First(&post, c.Param("id")).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			respondError(c, http.StatusNotFound, "post not found")
+			return
+		}
+		respondError(c, http.StatusInternalServerError, "database error")
+		return
+	}
+	if !middleware.HasPermission(c, permForPostType(post.Type)) {
+		respondError(c, http.StatusForbidden, "forbidden")
+		return
+	}
+	if err := h.DB.Delete(&post).Error; err != nil {
 		respondError(c, http.StatusInternalServerError, "database error")
 		return
 	}

@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
+	"github.com/bidtech-solutions/web-piposmart/backend/internal/middleware"
 	"github.com/bidtech-solutions/web-piposmart/backend/internal/models"
 )
 
@@ -135,15 +136,16 @@ func deleteContent[T any](h *Handler) gin.HandlerFunc {
 
 // RegisterContent memasang route publik dan admin untuk mitra, paket, dan pelanggan.
 func (h *Handler) RegisterContent(public, admin *gin.RouterGroup) {
-	register(h, public, admin, "partners", normalizePartner, func(p *models.Partner) *models.Base { return &p.Base })
-	register(h, public, admin, "plans", normalizePlan, func(p *models.Plan) *models.Base { return &p.Base })
-	register(h, public, admin, "customers", normalizeCustomer, func(p *models.Customer) *models.Base { return &p.Base })
+	register(h, public, admin, "partners", models.PermMitra, normalizePartner, func(p *models.Partner) *models.Base { return &p.Base })
+	register(h, public, admin, "plans", models.PermPaket, normalizePlan, func(p *models.Plan) *models.Base { return &p.Base })
+	register(h, public, admin, "customers", models.PermPelanggan, normalizeCustomer, func(p *models.Customer) *models.Base { return &p.Base })
 }
 
-func register[T any](h *Handler, public, admin *gin.RouterGroup, path string, normalize func(*T) error, base func(*T) *models.Base) {
+func register[T any](h *Handler, public, admin *gin.RouterGroup, path, perm string, normalize func(*T) error, base func(*T) *models.Base) {
 	public.GET("/"+path, listContent[T](h, true))
-	admin.GET("/"+path, listContent[T](h, false))
-	admin.POST("/"+path, saveContent(h, normalize, base))
-	admin.PUT("/"+path+"/:id", saveContent(h, normalize, base))
-	admin.DELETE("/"+path+"/:id", deleteContent[T](h))
+	guarded := admin.Group("", middleware.RequireAnyPermission(perm))
+	guarded.GET("/"+path, listContent[T](h, false))
+	guarded.POST("/"+path, saveContent(h, normalize, base))
+	guarded.PUT("/"+path+"/:id", saveContent(h, normalize, base))
+	guarded.DELETE("/"+path+"/:id", deleteContent[T](h))
 }

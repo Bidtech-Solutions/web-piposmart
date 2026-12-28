@@ -40,9 +40,10 @@ func New(cfg *config.Config, h *handlers.Handler) *gin.Engine {
 
 	authed := v1.Group("", middleware.RequireAuth(h.JWT, h.DB))
 	authed.GET("/auth/me", h.Me)
+	authed.PUT("/auth/me", h.UpdateMe)
 	authed.POST("/auth/logout", h.Logout)
 
-	admin := authed.Group("/admin", middleware.RequireRole(models.RoleAdmin, models.RoleEditor))
+	admin := authed.Group("/admin", middleware.RequireRole(models.RoleMaster, models.RoleAdmin, models.RoleMedia, models.RoleEditor))
 	{
 		admin.GET("/stats", h.AdminStats)
 
@@ -52,21 +53,41 @@ func New(cfg *config.Config, h *handlers.Handler) *gin.Engine {
 		admin.PUT("/posts/:id", h.UpdatePost)
 		admin.DELETE("/posts/:id", h.DeletePost)
 
-		admin.GET("/media", h.AdminListMedia)
-		admin.POST("/media", h.UploadMedia)
-		admin.DELETE("/media/:id", middleware.RequireRole(models.RoleAdmin), h.DeleteMedia)
+		media := admin.Group("/media", middleware.RequireAnyPermission(models.PermMedia))
+		{
+			media.GET("", h.AdminListMedia)
+			media.POST("", h.UploadMedia)
+			media.DELETE("/:id", h.DeleteMedia)
+		}
 
-		admin.GET("/inquiries", h.AdminListInquiries)
-		admin.DELETE("/inquiries/:id", middleware.RequireRole(models.RoleAdmin), h.DeleteInquiry)
+		inquiries := admin.Group("/inquiries", middleware.RequireAnyPermission(models.PermPesan))
+		{
+			inquiries.GET("", h.AdminListInquiries)
+			inquiries.DELETE("/:id", h.DeleteInquiry)
+		}
 
-		admin.GET("/comments", h.AdminListComments)
-		admin.PUT("/comments/:id", h.AdminUpdateComment)
-		admin.DELETE("/comments/:id", middleware.RequireRole(models.RoleAdmin), h.DeleteComment)
+		comments := admin.Group("/comments", middleware.RequireAnyPermission(models.PermKomentar))
+		{
+			comments.GET("", h.AdminListComments)
+			comments.PUT("/:id", h.AdminUpdateComment)
+			comments.DELETE("/:id", h.DeleteComment)
+		}
 
-		admin.GET("/devices", h.AdminListDevices)
-		admin.POST("/devices", h.CreateDevice)
-		admin.PUT("/devices/:id", h.UpdateDevice)
-		admin.DELETE("/devices/:id", h.DeleteDevice)
+		devices := admin.Group("/devices", middleware.RequireAnyPermission(models.PermPerangkat))
+		{
+			devices.GET("", h.AdminListDevices)
+			devices.POST("", h.CreateDevice)
+			devices.PUT("/:id", h.UpdateDevice)
+			devices.DELETE("/:id", h.DeleteDevice)
+		}
+
+		users := admin.Group("/users", middleware.RequireRole(models.RoleMaster))
+		{
+			users.GET("", h.AdminListUsers)
+			users.POST("", h.AdminCreateUser)
+			users.PUT("/:id", h.AdminUpdateUser)
+			users.DELETE("/:id", h.AdminDeleteUser)
+		}
 
 		h.RegisterContent(v1, admin)
 	}

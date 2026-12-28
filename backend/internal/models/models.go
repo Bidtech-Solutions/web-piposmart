@@ -1,6 +1,9 @@
 package models
 
 import (
+	"encoding/json"
+	"slices"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -15,17 +18,133 @@ type Base struct {
 }
 
 const (
+	RoleMaster = "master"
 	RoleAdmin  = "admin"
-	RoleEditor = "editor"
+	RoleMedia  = "media"
+	RoleEditor = "editor" // legacy alias treated identically to media
 )
+
+const (
+	PermArtikel   = "artikel"
+	PermPromo     = "promo"
+	PermMedia     = "media"
+	PermKomentar  = "komentar"
+	PermMitra     = "mitra"
+	PermPaket     = "paket"
+	PermPelanggan = "pelanggan"
+	PermPerangkat = "perangkat"
+	PermPesan     = "pesan"
+)
+
+var AllPermissions = []string{
+	PermArtikel,
+	PermPromo,
+	PermMedia,
+	PermKomentar,
+	PermMitra,
+	PermPaket,
+	PermPelanggan,
+	PermPerangkat,
+	PermPesan,
+}
+
+var MediaDefaultPermissions = []string{
+	PermArtikel,
+	PermPromo,
+	PermMedia,
+	PermKomentar,
+}
+
+func ValidRole(role string) bool {
+	return role == RoleMaster || role == RoleAdmin || role == RoleMedia || role == RoleEditor
+}
+
+func AssignableRole(role string) bool {
+	return role == RoleMaster || role == RoleAdmin || role == RoleMedia
+}
+
+func DefaultPermissions(role string) []string {
+	switch role {
+	case RoleMaster, RoleAdmin:
+		return slices.Clone(AllPermissions)
+	case RoleMedia, RoleEditor:
+		return slices.Clone(MediaDefaultPermissions)
+	default:
+		return []string{}
+	}
+}
+
+func NormalizePermissions(perms []string) []string {
+	allowed := make(map[string]struct{}, len(perms))
+	for _, p := range perms {
+		clean := strings.TrimSpace(strings.ToLower(p))
+		if clean != "" {
+			allowed[clean] = struct{}{}
+		}
+	}
+	out := make([]string, 0, len(allowed))
+	for _, canonical := range AllPermissions {
+		if _, ok := allowed[canonical]; ok {
+			out = append(out, canonical)
+		}
+	}
+	return out
+}
+
+func ParsePermissions(role, raw string) []string {
+	if role == RoleMaster {
+		return slices.Clone(AllPermissions)
+	}
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return DefaultPermissions(role)
+	}
+	var decoded []string
+	if err := json.Unmarshal([]byte(trimmed), &decoded); err == nil {
+		return NormalizePermissions(decoded)
+	}
+	return NormalizePermissions(strings.Split(trimmed, ","))
+}
+
+func EncodePermissions(perms []string) string {
+	normalized := NormalizePermissions(perms)
+	b, err := json.Marshal(normalized)
+	if err != nil {
+		return "[]"
+	}
+	return string(b)
+}
 
 type User struct {
 	Base
-	Name         string `gorm:"size:120;not null" json:"name"`
-	Email        string `gorm:"size:191;uniqueIndex;not null" json:"email"`
-	PasswordHash string `gorm:"size:255;not null" json:"-"`
-	Role         string `gorm:"size:20;not null;default:editor" json:"role"`
-	TokenVersion uint   `gorm:"not null;default:1" json:"-"`
+	Name            string   `gorm:"size:120;not null" json:"name"`
+	Email           string   `gorm:"size:191;uniqueIndex;not null" json:"email"`
+	PasswordHash    string   `gorm:"size:255;not null" json:"-"`
+	Role            string   `gorm:"size:20;not null;default:media" json:"role"`
+	Active          bool     `gorm:"not null;default:true" json:"active"`
+	Permissions     string   `gorm:"type:text;not null;default:''" json:"-"`
+	PermissionsList []string `gorm:"-" json:"permissions"`
+	TokenVersion    uint     `gorm:"not null;default:1" json:"-"`
+}
+
+func (u *User) PopulatePermissions() {
+	u.PermissionsList = ParsePermissions(u.Role, u.Permissions)
+}
+
+func (u *User) AfterFind(_ *gorm.DB) error {
+	u.PopulatePermissions()
+	return nil
+}
+
+func (u *User) EffectivePermissions() []string {
+	return ParsePermissions(u.Role, u.Permissions)
+}
+
+func (u *User) HasPermission(perm string) bool {
+	if u.Role == RoleMaster {
+		return true
+	}
+	return slices.Contains(u.EffectivePermissions(), perm)
 }
 
 const (
