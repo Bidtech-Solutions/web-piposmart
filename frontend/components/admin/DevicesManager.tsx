@@ -5,10 +5,12 @@ import { Plus, Upload, X } from "lucide-react";
 
 import { DEVICE_CATEGORIES, adminApi } from "@/lib/adminClient";
 import type { Device } from "@/lib/api";
+import { formatThousands } from "@/lib/autoTranslateEn";
 import { formatRupiah } from "@/lib/pricing";
+import AdminPageHeader from "./AdminPageHeader";
 import AdminToast, { type ToastMessage } from "./AdminToast";
 import MediaPickerModal from "./MediaPickerModal";
-import ViewModeToggle, { type ViewMode } from "./ViewModeToggle";
+import ViewModeToggle, { useAdminViewMode } from "./ViewModeToggle";
 
 const VIEW_KEY = "pipo_admin_devices_view";
 
@@ -38,7 +40,7 @@ export default function DevicesManager() {
   const [items, setItems] = useState<Device[]>([]);
   const [q, setQ] = useState("");
   const [activeFilter, setActiveFilter] = useState("");
-  const [viewMode, setViewMode] = useState<ViewMode>("grid");
+  const [viewMode, handleViewChange] = useAdminViewMode(VIEW_KEY, "grid");
   const [loadedKey, setLoadedKey] = useState("");
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -53,26 +55,6 @@ export default function DevicesManager() {
 
   const requestKey = `${q.trim()}|${activeFilter}`;
   const loading = loadedKey !== requestKey;
-
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(VIEW_KEY);
-      if (saved === "grid" || saved === "list") {
-        queueMicrotask(() => setViewMode(saved));
-      }
-    } catch {
-      // ignore
-    }
-  }, []);
-
-  function handleViewChange(mode: ViewMode) {
-    setViewMode(mode);
-    try {
-      window.localStorage.setItem(VIEW_KEY, mode);
-    } catch {
-      // ignore
-    }
-  }
 
   useEffect(() => {
     let active = true;
@@ -107,7 +89,7 @@ export default function DevicesManager() {
       id: dev.id,
       name: dev.name,
       category: dev.category || "POS",
-      price: String(dev.price),
+      price: formatThousands(String(dev.price)),
       description: dev.description || "",
       image_url: dev.image_url || "",
       sort_order: String(dev.sort_order),
@@ -224,28 +206,24 @@ export default function DevicesManager() {
 
   return (
     <div className="space-y-5">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="border-l-[3px] border-brand pl-3 font-heading text-xl font-bold text-gray-900 sm:text-2xl">
-            Daftar Perangkat
-          </h1>
-          <p className="mt-1 pl-3.5 text-xs text-gray-500 sm:text-sm">
-            Kelola perangkat kasir POS, printer thermal, dan kertas struk yang tampil di halaman Harga ({items.length} perangkat).
-          </p>
-        </div>
-        <div className="flex items-center gap-2.5">
-          <ViewModeToggle value={viewMode} onChange={handleViewChange} />
-          <button
-            type="button"
-            onClick={openCreate}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-brand-dark sm:text-sm"
-          >
-            <Plus className="h-4 w-4" strokeWidth={2.4} />
-            Tambah Perangkat
-          </button>
-        </div>
-      </div>
+      <AdminPageHeader
+        title="Daftar Perangkat"
+        description="Kelola perangkat kasir POS, printer thermal, dan kertas struk yang tampil di halaman Harga."
+        badge={`${items.length} perangkat`}
+        actions={
+          <>
+            <ViewModeToggle value={viewMode} onChange={handleViewChange} />
+            <button
+              type="button"
+              onClick={openCreate}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-brand-dark sm:text-sm"
+            >
+              <Plus className="h-4 w-4" strokeWidth={2.4} />
+              Tambah Perangkat
+            </button>
+          </>
+        }
+      />
 
       {/* Filter bar */}
       <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-gray-200/80 bg-white p-4 shadow-2xs">
@@ -499,18 +477,23 @@ export default function DevicesManager() {
 
                 <div>
                   <label htmlFor="dev-price" className="block text-xs font-semibold text-gray-700">
-                    Harga (Rupiah) *
+                    Harga *
                   </label>
-                  <input
-                    id="dev-price"
-                    type="number"
-                    min={0}
-                    required
-                    value={form.price}
-                    onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
-                    placeholder="399000"
-                    className="mt-1.5 block w-full rounded-xl border border-gray-200 px-3.5 py-2 text-sm text-gray-900 outline-none focus:border-brand"
-                  />
+                  <div className="mt-1.5 flex items-stretch overflow-hidden rounded-xl border border-gray-200 bg-white transition focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/10">
+                    <span className="flex items-center border-r border-gray-200 bg-gray-50 px-3 text-sm font-bold text-gray-600">
+                      Rp
+                    </span>
+                    <input
+                      id="dev-price"
+                      type="text"
+                      inputMode="numeric"
+                      required
+                      value={form.price}
+                      onChange={(e) => setForm((f) => ({ ...f, price: formatThousands(e.target.value) }))}
+                      placeholder="399.000"
+                      className="block w-full px-3.5 py-2 text-sm tabular-nums text-gray-900 placeholder:text-gray-400 outline-none"
+                    />
+                  </div>
                 </div>
               </div>
 

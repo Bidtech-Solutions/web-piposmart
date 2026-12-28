@@ -1,8 +1,42 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { LayoutGrid, List } from "lucide-react";
 
 export type ViewMode = "list" | "grid";
+
+export const GLOBAL_DEFAULT_VIEW_KEY = "pipo_admin_default_view";
+
+export function useAdminViewMode(storageKey: string, fallback: ViewMode = "list") {
+  const [viewMode, setViewMode] = useState<ViewMode>(fallback);
+
+  useEffect(() => {
+    try {
+      const perPage = window.localStorage.getItem(storageKey);
+      if (perPage === "grid" || perPage === "list") {
+        queueMicrotask(() => setViewMode(perPage));
+        return;
+      }
+      const globalPref = window.localStorage.getItem(GLOBAL_DEFAULT_VIEW_KEY);
+      if (globalPref === "grid" || globalPref === "list") {
+        queueMicrotask(() => setViewMode(globalPref));
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [storageKey]);
+
+  function handleViewChange(mode: ViewMode) {
+    setViewMode(mode);
+    try {
+      window.localStorage.setItem(storageKey, mode);
+    } catch {
+      // ignore
+    }
+  }
+
+  return [viewMode, handleViewChange] as const;
+}
 
 export default function ViewModeToggle({
   value,
@@ -28,7 +62,7 @@ export default function ViewModeToggle({
             : "text-gray-500 hover:text-gray-800"
         }`}
       >
-        <List className="h-3.5 w-3.5" />
+        <List className="h-3.5 w-3.5" strokeWidth={2} />
         List
       </button>
       <button
@@ -42,7 +76,7 @@ export default function ViewModeToggle({
             : "text-gray-500 hover:text-gray-800"
         }`}
       >
-        <LayoutGrid className="h-3.5 w-3.5" />
+        <LayoutGrid className="h-3.5 w-3.5" strokeWidth={2} />
         Grid
       </button>
     </div>

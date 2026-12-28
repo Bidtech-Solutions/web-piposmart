@@ -9,8 +9,9 @@ import articlesBanner3d from "@/assets/images/admin/articles-banner-3d.webp";
 import promoBanner3d from "@/assets/images/admin/promo-banner-3d.webp";
 import { adminApi, formatDateTime } from "@/lib/adminClient";
 import type { Post } from "@/lib/api";
+import AdminPageHeader from "./AdminPageHeader";
 import AdminToast, { type ToastMessage } from "./AdminToast";
-import ViewModeToggle, { type ViewMode } from "./ViewModeToggle";
+import ViewModeToggle, { useAdminViewMode } from "./ViewModeToggle";
 
 const VIEW_KEY = "pipo_admin_articles_view";
 
@@ -59,7 +60,7 @@ export default function ArticlesManager({
   const [status, setStatus] = useState(initialStatus);
   const [locale, setLocale] = useState("");
   const [featuredOnly, setFeaturedOnly] = useState(initialFeaturedOnly);
-  const [viewMode, setViewMode] = useState<ViewMode>("list");
+  const [viewMode, handleViewChange] = useAdminViewMode(isPromo ? "pipo_admin_promo_view" : VIEW_KEY, "list");
   const [loadedKey, setLoadedKey] = useState("");
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -70,26 +71,6 @@ export default function ArticlesManager({
   const limit = 12;
   const requestKey = `${page}|${q.trim()}|${status}|${locale}|${featuredOnly ? "1" : "0"}`;
   const loading = loadedKey !== requestKey;
-
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(VIEW_KEY);
-      if (saved === "grid" || saved === "list") {
-        queueMicrotask(() => setViewMode(saved));
-      }
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
-
-  function handleViewChange(mode: ViewMode) {
-    setViewMode(mode);
-    try {
-      window.localStorage.setItem(VIEW_KEY, mode);
-    } catch {
-      // ignore
-    }
-  }
 
   useEffect(() => {
     let active = true;
@@ -173,30 +154,27 @@ export default function ArticlesManager({
 
   return (
     <div className="space-y-5">
-      {/* Header halaman konsisten dengan desain Dashboard */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="border-l-[3px] border-brand pl-3 font-heading text-xl font-bold text-gray-900 sm:text-2xl">
-            {label}
-          </h1>
-          <p className="mt-1 pl-3.5 text-xs text-gray-500 sm:text-sm">
-            {isPromo
-              ? "Kelola promo dan tandai yang tampil di Promo Menarik Beranda"
-              : "Kelola artikel seputar usaha laundry"}{" "}
-            ({total} {noun}).
-          </p>
-        </div>
-        <div className="flex items-center gap-2.5">
-          <ViewModeToggle value={viewMode} onChange={handleViewChange} />
-          <Link
-            href={`${base}/baru`}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-brand-dark sm:text-sm"
-          >
-            <Plus className="h-4 w-4" strokeWidth={2.4} />
-            {isPromo ? "Buat Promo Baru" : "Tulis Artikel Baru"}
-          </Link>
-        </div>
-      </div>
+      <AdminPageHeader
+        title={label}
+        description={
+          isPromo
+            ? "Kelola promo dan tandai yang tampil di Promo Menarik Beranda."
+            : "Kelola artikel dan edukasi seputar usaha laundry."
+        }
+        badge={`${total} ${noun}`}
+        actions={
+          <>
+            <ViewModeToggle value={viewMode} onChange={handleViewChange} />
+            <Link
+              href={`${base}/baru`}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-brand-dark sm:text-sm"
+            >
+              <Plus className="h-4 w-4" strokeWidth={2.4} />
+              {isPromo ? "Buat Promo Baru" : "Tulis Artikel Baru"}
+            </Link>
+          </>
+        }
+      />
 
       {/* Filter bar */}
       <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-gray-200/80 bg-white p-4 shadow-2xs">
@@ -265,12 +243,12 @@ export default function ArticlesManager({
       {/* Konten List / Grid */}
       {loading ? (
         <div className="rounded-2xl border border-gray-200/80 bg-white p-12 text-center text-sm text-gray-500 shadow-2xs">
-          Memuat artikel...
+          Memuat {noun}...
         </div>
       ) : items.length === 0 ? (
         <div className="flex flex-col items-center rounded-2xl border border-gray-200/80 bg-white p-12 text-center shadow-2xs">
-          <Image src={articlesBanner3d} alt="" width={180} height={136} className="mb-4 h-28 w-auto object-contain" />
-          <p className="text-sm font-medium text-gray-600">Tidak ada artikel yang cocok dengan filter ini.</p>
+          <Image src={isPromo ? promoBanner3d : articlesBanner3d} alt="" width={180} height={136} className="mb-4 h-28 w-auto object-contain" />
+          <p className="text-sm font-medium text-gray-600">Tidak ada {noun} yang cocok dengan filter ini.</p>
           <Link href={`${base}/baru`} className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-brand hover:underline">
             <Plus className="h-4 w-4" />
             Buat {noun} baru
@@ -282,7 +260,7 @@ export default function ArticlesManager({
             <table className="w-full text-left text-sm">
               <thead className="border-b border-gray-100 bg-[#fafbfc] text-[11px] font-semibold uppercase tracking-wide text-gray-500">
                 <tr>
-                  <th className="px-4 py-3">Artikel</th>
+                  <th className="px-4 py-3">{label}</th>
                   <th className="px-4 py-3">Kategori</th>
                   {isPromo && <th className="px-4 py-3">Promo Beranda</th>}
                   <th className="px-4 py-3">Status</th>
@@ -500,7 +478,7 @@ export default function ArticlesManager({
       {totalPages > 1 && (
         <div className="flex items-center justify-between text-xs text-gray-600">
           <span>
-            Menampilkan halaman {page} dari {totalPages} ({total} artikel)
+            Menampilkan halaman {page} dari {totalPages} ({total} {noun})
           </span>
           <div className="flex gap-2">
             <button
