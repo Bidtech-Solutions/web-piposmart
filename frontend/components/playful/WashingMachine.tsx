@@ -206,11 +206,10 @@ const WashingMachine = forwardRef<WashingMachineHandle, { locale: Locale }>(({ l
       }
 
       const pagIn = smooth(seg(progress, 0.27, 0.35));
-      const ctaIn = smooth(seg(progress, 0.93, 0.97));
-      const pagOpacity = pagIn * (1 - ctaIn);
-      pagination.style.opacity = pagOpacity.toFixed(3);
-      pagination.style.visibility = pagOpacity <= 0.001 ? "hidden" : "visible";
-      pagination.style.transform = `translate(-50%, ${(10 * ctaIn).toFixed(1)}px) scale(${(1 - 0.08 * ctaIn).toFixed(3)})`;
+      const ctaIn = pagIn;
+      pagination.style.opacity = pagIn.toFixed(3);
+      pagination.style.visibility = pagIn <= 0.001 ? "hidden" : "visible";
+      pagination.style.transform = `translateY(${(8 * (1 - pagIn)).toFixed(1)}px)`;
 
       if (activeCat !== prevCat.current) {
         prevCat.current = activeCat;
@@ -219,8 +218,8 @@ const WashingMachine = forwardRef<WashingMachineHandle, { locale: Locale }>(({ l
 
       cta.style.opacity = ctaIn.toFixed(3);
       cta.style.visibility = ctaIn <= 0.001 ? "hidden" : "visible";
-      cta.style.transform = `translate(-50%, ${(10 * (1 - ctaIn)).toFixed(1)}px) scale(${(0.94 + 0.06 * ctaIn).toFixed(3)})`;
-      const ctaReady = ctaIn > 0.98;
+      cta.style.transform = `translateY(${(10 * (1 - ctaIn)).toFixed(1)}px) scale(${(0.94 + 0.06 * ctaIn).toFixed(3)})`;
+      const ctaReady = ctaIn > 0.9;
       cta.tabIndex = ctaReady ? 0 : -1;
       cta.style.pointerEvents = ctaReady ? "auto" : "none";
 
