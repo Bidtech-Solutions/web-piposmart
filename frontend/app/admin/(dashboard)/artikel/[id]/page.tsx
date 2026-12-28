@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
 import ArticleEditorForm from "@/components/admin/ArticleEditorForm";
-import { adminBackendFetch, getAdminSession } from "@/lib/adminAuth";
+import { adminBackendFetch, getAdminSession, hasPermission } from "@/lib/adminAuth";
 import type { Post } from "@/lib/api";
 
 export const metadata: Metadata = {
@@ -19,9 +19,15 @@ export default async function EditArticlePage({
 
   const session = await getAdminSession();
   if (!session) redirect("/admin/login");
+  if (!hasPermission(session.user, "artikel") && !hasPermission(session.user, "promo")) {
+    redirect("/admin");
+  }
 
   const post = await adminBackendFetch<Post>(`/api/v1/admin/posts/${id}`, session.token);
   if (!post) notFound();
+  if (!hasPermission(session.user, post.type === "promo" ? "promo" : "artikel")) {
+    redirect("/admin");
+  }
 
   return <ArticleEditorForm initial={post} />;
 }

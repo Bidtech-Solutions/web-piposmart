@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import ArticlesManager from "@/components/admin/ArticlesManager";
+import { requireAdminPermission } from "@/lib/adminAuth";
 
 export const metadata: Metadata = {
   title: "Promo",
@@ -18,6 +19,7 @@ export default async function AdminPromosPage({
     slug?: string;
   }>;
 }) {
+  await requireAdminPermission("promo");
   const sp = await searchParams;
   const initialStatus = sp.status === "published" || sp.status === "draft" ? sp.status : "";
   return (

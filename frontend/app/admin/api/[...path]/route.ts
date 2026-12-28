@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 
 import { ADMIN_COOKIE, adminCookieOptions, apiInternalUrl, verifySameOrigin } from "@/lib/adminAuth";
 
-const ALLOWED_ROOTS = new Set(["posts", "media", "inquiries", "comments", "devices", "stats", "partners", "plans", "customers"]);
+const ALLOWED_ROOTS = new Set(["posts", "media", "inquiries", "comments", "devices", "stats", "partners", "plans", "customers", "users"]);
 
 function validatePath(segments: string[]): string | null {
   if (segments.length === 0 || segments.length > 2) return null;

@@ -1,15 +1,17 @@
 import "server-only";
 
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+
+import {
+  hasPermission,
+  type AdminPermissionKey,
+  type AdminUser,
+} from "@/lib/adminPermissions";
+
+export * from "@/lib/adminPermissions";
 
 export const ADMIN_COOKIE = "pipo_admin_session";
-
-export type AdminUser = {
-  id: number;
-  name: string;
-  email: string;
-  role: "admin" | "editor";
-};
 
 export type AdminSession = {
   token: string;
@@ -68,7 +70,15 @@ export async function getAdminSession(): Promise<AdminSession | null> {
     });
     if (!res.ok) return null;
     const user = (await res.json()) as AdminUser;
-    if (user.role !== "admin" && user.role !== "editor") return null;
+    if (
+      user.role !== "master" &&
+      user.role !== "admin" &&
+      user.role !== "media" &&
+      user.role !== "editor"
+    ) {
+      return null;
+    }
+    if (user.active === false) return null;
     return { token, user };
   } catch {
     return null;
@@ -86,4 +96,18 @@ export async function adminBackendFetch<T>(path: string, token: string): Promise
   } catch {
     return null;
   }
+}
+
+export async function requireAdminPermission(perm: AdminPermissionKey): Promise<AdminSession> {
+  const session = await getAdminSession();
+  if (!session) redirect("/admin/login");
+  if (!hasPermission(session.user, perm)) redirect("/admin");
+  return session;
+}
+
+export async function requireMasterSession(): Promise<AdminSession> {
+  const session = await getAdminSession();
+  if (!session) redirect("/admin/login");
+  if (session.user.role !== "master") redirect("/admin");
+  return session;
 }

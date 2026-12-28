@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -20,7 +21,7 @@ import {
 
 import dashboardHero3d from "@/assets/images/admin/dashboard-hero-3d.webp";
 import AdminCalendarWidget from "@/components/admin/AdminCalendarWidget";
-import { adminBackendFetch, getAdminSession } from "@/lib/adminAuth";
+import { adminBackendFetch, getAdminSession, hasPermission } from "@/lib/adminAuth";
 import { ARTICLE_CATEGORIES, formatDateTime, type AdminMedia, type AdminStats } from "@/lib/adminClient";
 import type { Paginated, Post } from "@/lib/api";
 
@@ -28,10 +29,24 @@ export default async function AdminOverviewPage() {
   const session = await getAdminSession();
   if (!session) redirect("/admin/login");
 
+  const canArtikel = hasPermission(session.user, "artikel");
+  const canPromo = hasPermission(session.user, "promo");
+  const canMedia = hasPermission(session.user, "media");
+  const canKomentar = hasPermission(session.user, "komentar");
+  const canPerangkat = hasPermission(session.user, "perangkat");
+  const canPesan = hasPermission(session.user, "pesan");
+
   const [stats, postsRes, mediaRes] = await Promise.all([
     adminBackendFetch<AdminStats>("/api/v1/admin/stats", session.token),
-    adminBackendFetch<Paginated<Post>>("/api/v1/admin/posts?page=1&limit=5", session.token),
-    adminBackendFetch<Paginated<AdminMedia>>("/api/v1/admin/media?page=1&limit=4", session.token),
+    canArtikel || canPromo
+      ? adminBackendFetch<Paginated<Post>>(
+          `/api/v1/admin/posts?page=1&limit=5${!canArtikel && canPromo ? "&type=promo" : canArtikel && !canPromo ? "&type=article" : ""}`,
+          session.token,
+        )
+      : Promise.resolve(null),
+    canMedia
+      ? adminBackendFetch<Paginated<AdminMedia>>("/api/v1/admin/media?page=1&limit=4", session.token)
+      : Promise.resolve(null),
   ]);
 
   const published = stats?.published_posts ?? 0;
@@ -63,7 +78,7 @@ export default async function AdminOverviewPage() {
   });
 
   const kpiCards = [
-    {
+    canArtikel && {
       label: "Artikel Terbit",
       value: published,
       sub: "Artikel aktif",
@@ -71,7 +86,7 @@ export default async function AdminOverviewPage() {
       iconBg: "bg-emerald-50 text-emerald-600",
       icon: <FileCheck2 className="h-4 w-4" strokeWidth={2} />,
     },
-    {
+    canArtikel && {
       label: "Artikel Draft",
       value: draft,
       sub: "Belum diterbitkan",
@@ -79,7 +94,7 @@ export default async function AdminOverviewPage() {
       iconBg: "bg-amber-50 text-amber-600",
       icon: <FilePenLine className="h-4 w-4" strokeWidth={2} />,
     },
-    {
+    canKomentar && {
       label: "Total Komentar",
       value: commentsCount,
       sub: "Komentar tampil",
@@ -87,7 +102,7 @@ export default async function AdminOverviewPage() {
       iconBg: "bg-violet-50 text-violet-600",
       icon: <MessageSquare className="h-4 w-4" strokeWidth={2} />,
     },
-    {
+    canMedia && {
       label: "Total Media",
       value: mediaCount,
       sub: "File tersimpan",
@@ -95,7 +110,7 @@ export default async function AdminOverviewPage() {
       iconBg: "bg-blue-50 text-blue-600",
       icon: <ImageIcon className="h-4 w-4" strokeWidth={2} />,
     },
-    {
+    canPesan && {
       label: "Pesan Kemitraan",
       value: inquiryCount,
       sub: "Pesan diterima",
@@ -103,7 +118,14 @@ export default async function AdminOverviewPage() {
       iconBg: "bg-red-50 text-brand",
       icon: <Mail className="h-4 w-4" strokeWidth={2} />,
     },
-  ];
+  ].filter(Boolean) as {
+    label: string;
+    value: number;
+    sub: string;
+    href: string;
+    iconBg: string;
+    icon: ReactNode;
+  }[];
 
   const todayIso = new Date().toISOString();
 
@@ -118,23 +140,36 @@ export default async function AdminOverviewPage() {
               Selamat datang, {session.user.name || "Administrator"}
             </h1>
             <p className="mt-1 text-xs text-gray-600 sm:text-sm">
-              Kelola konten artikel, promo beranda, daftar perangkat, dan aktivitas website Piposmart.
+              Kelola konten artikel, promo beranda, media, dan aktivitas website Piposmart sesuai hak akses akun Anda.
             </p>
             <div className="mt-4 flex flex-wrap gap-2.5">
-              <Link
-                href="/admin/artikel/baru"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-brand-dark"
-              >
-                <Plus className="h-3.5 w-3.5" strokeWidth={2.4} />
-                Tulis Artikel Baru
-              </Link>
-              <Link
-                href="/admin/media"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 shadow-2xs transition hover:bg-gray-50"
-              >
-                <Upload className="h-3.5 w-3.5" strokeWidth={2} />
-                Upload Media
-              </Link>
+              {canArtikel && (
+                <Link
+                  href="/admin/artikel/baru"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-brand-dark"
+                >
+                  <Plus className="h-3.5 w-3.5" strokeWidth={2.4} />
+                  Tulis Artikel Baru
+                </Link>
+              )}
+              {!canArtikel && canPromo && (
+                <Link
+                  href="/admin/promo/baru"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-brand-dark"
+                >
+                  <Plus className="h-3.5 w-3.5" strokeWidth={2.4} />
+                  Buat Promo Baru
+                </Link>
+              )}
+              {canMedia && (
+                <Link
+                  href="/admin/media"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 shadow-2xs transition hover:bg-gray-50"
+                >
+                  <Upload className="h-3.5 w-3.5" strokeWidth={2} />
+                  Upload Media
+                </Link>
+              )}
             </div>
           </div>
 
@@ -250,11 +285,14 @@ export default async function AdminOverviewPage() {
         </div>
 
         {/* Artikel Terbaru */}
+        {(canArtikel || canPromo) && (
         <section className="rounded-2xl border border-gray-200/80 bg-white p-5 shadow-2xs">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-heading text-sm font-bold text-gray-900">Artikel Terbaru</h2>
+            <h2 className="font-heading text-sm font-bold text-gray-900">
+              {!canArtikel && canPromo ? "Promo Terbaru" : "Artikel Terbaru"}
+            </h2>
             <Link
-              href="/admin/artikel"
+              href={!canArtikel && canPromo ? "/admin/promo" : "/admin/artikel"}
               className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
             >
               Kelola Semua
@@ -332,8 +370,10 @@ export default async function AdminOverviewPage() {
             </ul>
           )}
         </section>
+        )}
 
         {/* Media Terbaru */}
+        {canMedia && (
         <section className="rounded-2xl border border-gray-200/80 bg-white p-5 shadow-2xs">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-heading text-sm font-bold text-gray-900">Media Terbaru</h2>
@@ -369,100 +409,126 @@ export default async function AdminOverviewPage() {
             </Link>
           </div>
         </section>
+        )}
       </div>
 
       {/* Kolom Kanan */}
       <aside className="space-y-4">
         <AdminCalendarWidget initialIso={todayIso} />
 
+        {(canArtikel || canKomentar || canPesan) && (
         <section className="rounded-2xl border border-gray-200/80 bg-white p-4 shadow-2xs">
           <h2 className="border-l-[3px] border-brand pl-2.5 font-heading text-sm font-bold text-gray-900">
             Perlu Perhatian
           </h2>
           <div className="mt-3.5 space-y-2">
-            <Link
-              href="/admin/artikel?status=draft"
-              className="flex items-center justify-between rounded-xl border border-gray-100 bg-[#fafbfc] px-3 py-2.5 text-xs transition hover:border-gray-200"
-            >
-              <span className="flex items-center gap-2.5 font-medium text-gray-700">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
-                  <FilePenLine className="h-3.5 w-3.5" />
+            {canArtikel && (
+              <Link
+                href="/admin/artikel?status=draft"
+                className="flex items-center justify-between rounded-xl border border-gray-100 bg-[#fafbfc] px-3 py-2.5 text-xs transition hover:border-gray-200"
+              >
+                <span className="flex items-center gap-2.5 font-medium text-gray-700">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
+                    <FilePenLine className="h-3.5 w-3.5" />
+                  </span>
+                  Artikel Draft
                 </span>
-                Artikel Draft
-              </span>
-              <span className="inline-flex items-center gap-1 font-bold tabular-nums text-gray-900">
-                {draft}
-                <ChevronRight className="h-3.5 w-3.5 text-gray-400" />
-              </span>
-            </Link>
+                <span className="inline-flex items-center gap-1 font-bold tabular-nums text-gray-900">
+                  {draft}
+                  <ChevronRight className="h-3.5 w-3.5 text-gray-400" />
+                </span>
+              </Link>
+            )}
 
-            <Link
-              href="/admin/komentar"
-              className="flex items-center justify-between rounded-xl border border-gray-100 bg-[#fafbfc] px-3 py-2.5 text-xs transition hover:border-gray-200"
-            >
-              <span className="flex items-center gap-2.5 font-medium text-gray-700">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-50 text-violet-600">
-                  <MessageSquare className="h-3.5 w-3.5" />
+            {canKomentar && (
+              <Link
+                href="/admin/komentar"
+                className="flex items-center justify-between rounded-xl border border-gray-100 bg-[#fafbfc] px-3 py-2.5 text-xs transition hover:border-gray-200"
+              >
+                <span className="flex items-center gap-2.5 font-medium text-gray-700">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-50 text-violet-600">
+                    <MessageSquare className="h-3.5 w-3.5" />
+                  </span>
+                  Komentar Disembunyikan
                 </span>
-                Komentar Disembunyikan
-              </span>
-              <span className="inline-flex items-center gap-1 font-bold tabular-nums text-gray-900">
-                {hiddenComments}
-                <ChevronRight className="h-3.5 w-3.5 text-gray-400" />
-              </span>
-            </Link>
+                <span className="inline-flex items-center gap-1 font-bold tabular-nums text-gray-900">
+                  {hiddenComments}
+                  <ChevronRight className="h-3.5 w-3.5 text-gray-400" />
+                </span>
+              </Link>
+            )}
 
-            <Link
-              href="/admin/pesan"
-              className="flex items-center justify-between rounded-xl border border-gray-100 bg-[#fafbfc] px-3 py-2.5 text-xs transition hover:border-gray-200"
-            >
-              <span className="flex items-center gap-2.5 font-medium text-gray-700">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-red-50 text-brand">
-                  <Mail className="h-3.5 w-3.5" />
+            {canPesan && (
+              <Link
+                href="/admin/pesan"
+                className="flex items-center justify-between rounded-xl border border-gray-100 bg-[#fafbfc] px-3 py-2.5 text-xs transition hover:border-gray-200"
+              >
+                <span className="flex items-center gap-2.5 font-medium text-gray-700">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-red-50 text-brand">
+                    <Mail className="h-3.5 w-3.5" />
+                  </span>
+                  Pesan Kemitraan
                 </span>
-                Pesan Kemitraan
-              </span>
-              <span className="inline-flex items-center gap-1 font-bold tabular-nums text-gray-900">
-                {inquiryCount}
-                <ChevronRight className="h-3.5 w-3.5 text-gray-400" />
-              </span>
-            </Link>
+                <span className="inline-flex items-center gap-1 font-bold tabular-nums text-gray-900">
+                  {inquiryCount}
+                  <ChevronRight className="h-3.5 w-3.5 text-gray-400" />
+                </span>
+              </Link>
+            )}
           </div>
         </section>
+        )}
 
         <section className="rounded-2xl border border-gray-200/80 bg-white p-4 shadow-2xs">
           <h2 className="border-l-[3px] border-brand pl-2.5 font-heading text-sm font-bold text-gray-900">
             Akses Cepat
           </h2>
           <div className="mt-3.5 grid grid-cols-2 gap-2.5">
-            <Link
-              href="/admin/artikel/baru"
-              className="flex flex-col items-center justify-center gap-2 rounded-xl border border-gray-100 bg-[#fafbfc] p-3.5 text-center text-xs font-semibold text-gray-700 transition hover:border-brand/40 hover:bg-[#fff6f6] hover:text-brand"
-            >
-              <PenLine className="h-4 w-4 text-brand" />
-              Tulis Artikel
-            </Link>
-            <Link
-              href="/admin/perangkat"
-              className="flex flex-col items-center justify-center gap-2 rounded-xl border border-gray-100 bg-[#fafbfc] p-3.5 text-center text-xs font-semibold text-gray-700 transition hover:border-brand/40 hover:bg-[#fff6f6] hover:text-brand"
-            >
-              <Printer className="h-4 w-4 text-emerald-600" />
-              Daftar Perangkat
-            </Link>
-            <Link
-              href="/admin/media"
-              className="flex flex-col items-center justify-center gap-2 rounded-xl border border-gray-100 bg-[#fafbfc] p-3.5 text-center text-xs font-semibold text-gray-700 transition hover:border-brand/40 hover:bg-[#fff6f6] hover:text-brand"
-            >
-              <ImageIcon className="h-4 w-4 text-violet-600" />
-              Upload Media
-            </Link>
-            <Link
-              href="/admin/komentar"
-              className="flex flex-col items-center justify-center gap-2 rounded-xl border border-gray-100 bg-[#fafbfc] p-3.5 text-center text-xs font-semibold text-gray-700 transition hover:border-brand/40 hover:bg-[#fff6f6] hover:text-brand"
-            >
-              <MessageSquare className="h-4 w-4 text-blue-600" />
-              Kelola Komentar
-            </Link>
+            {canArtikel && (
+              <Link
+                href="/admin/artikel/baru"
+                className="flex flex-col items-center justify-center gap-2 rounded-xl border border-gray-100 bg-[#fafbfc] p-3.5 text-center text-xs font-semibold text-gray-700 transition hover:border-brand/40 hover:bg-[#fff6f6] hover:text-brand"
+              >
+                <PenLine className="h-4 w-4 text-brand" />
+                Tulis Artikel
+              </Link>
+            )}
+            {canPromo && (
+              <Link
+                href="/admin/promo/baru"
+                className="flex flex-col items-center justify-center gap-2 rounded-xl border border-gray-100 bg-[#fafbfc] p-3.5 text-center text-xs font-semibold text-gray-700 transition hover:border-brand/40 hover:bg-[#fff6f6] hover:text-brand"
+              >
+                <Star className="h-4 w-4 text-amber-500" />
+                Buat Promo
+              </Link>
+            )}
+            {canPerangkat && (
+              <Link
+                href="/admin/perangkat"
+                className="flex flex-col items-center justify-center gap-2 rounded-xl border border-gray-100 bg-[#fafbfc] p-3.5 text-center text-xs font-semibold text-gray-700 transition hover:border-brand/40 hover:bg-[#fff6f6] hover:text-brand"
+              >
+                <Printer className="h-4 w-4 text-emerald-600" />
+                Daftar Perangkat
+              </Link>
+            )}
+            {canMedia && (
+              <Link
+                href="/admin/media"
+                className="flex flex-col items-center justify-center gap-2 rounded-xl border border-gray-100 bg-[#fafbfc] p-3.5 text-center text-xs font-semibold text-gray-700 transition hover:border-brand/40 hover:bg-[#fff6f6] hover:text-brand"
+              >
+                <ImageIcon className="h-4 w-4 text-violet-600" />
+                Upload Media
+              </Link>
+            )}
+            {canKomentar && (
+              <Link
+                href="/admin/komentar"
+                className="flex flex-col items-center justify-center gap-2 rounded-xl border border-gray-100 bg-[#fafbfc] p-3.5 text-center text-xs font-semibold text-gray-700 transition hover:border-brand/40 hover:bg-[#fff6f6] hover:text-brand"
+              >
+                <MessageSquare className="h-4 w-4 text-blue-600" />
+                Kelola Komentar
+              </Link>
+            )}
           </div>
         </section>
       </aside>

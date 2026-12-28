@@ -1,3 +1,4 @@
+import type { AdminPermissionKey, AdminRole } from "@/lib/adminPermissions";
 import type { Device, Paginated, Post } from "@/lib/api";
 
 export const ARTICLE_CATEGORIES = [
@@ -53,6 +54,17 @@ export type AdminComment = {
   author_website: string;
   content: string;
   status: "pending" | "approved" | "hidden";
+};
+
+export type AdminUserItem = {
+  id: number;
+  name: string;
+  email: string;
+  role: AdminRole;
+  active: boolean;
+  permissions: AdminPermissionKey[];
+  created_at: string;
+  updated_at: string;
 };
 
 export class AdminApiError extends Error {
@@ -270,6 +282,52 @@ export const adminApi = {
       body: JSON.stringify({ status }),
     }),
   deleteComment: (id: number) => adminRequest<void>(`comments/${id}`, { method: "DELETE" }),
+
+  listUsers: () => adminRequest<{ data: AdminUserItem[]; total: number }>("users"),
+  createUser: (payload: {
+    name: string;
+    email: string;
+    password: string;
+    role: "master" | "admin" | "media";
+    active?: boolean;
+    permissions?: string[];
+  }) =>
+    adminRequest<AdminUserItem>("users", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  updateUser: (
+    id: number,
+    payload: {
+      name?: string;
+      email?: string;
+      password?: string;
+      role?: "master" | "admin" | "media";
+      active?: boolean;
+      permissions?: string[];
+      revoke_sessions?: boolean;
+    },
+  ) =>
+    adminRequest<AdminUserItem>(`users/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  deleteUser: (id: number) => adminRequest<void>(`users/${id}`, { method: "DELETE" }),
+
+  updateProfile: async (payload: { name?: string; current_password?: string; new_password?: string }) => {
+    const res = await fetch("/admin/api/profile", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = (await res.json().catch(() => ({}))) as { error?: string; user?: AdminUserItem };
+    if (!res.ok) {
+      throw new AdminApiError(res.status, data.error || `Gagal memperbarui profil (HTTP ${res.status})`);
+    }
+    return data.user;
+  },
 
   logout: () => fetch("/admin/api/logout", { method: "POST" }),
 };
