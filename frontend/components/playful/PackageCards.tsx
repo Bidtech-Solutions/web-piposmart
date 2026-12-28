@@ -5,6 +5,22 @@ import { useState } from "react";
 import SpotlightCard from "./react-bits/SpotlightCard";
 import type { PackagePlan } from "./siteData";
 
+type PlanTier = "basic" | "business" | "pro";
+
+function getPlanTier(name: string, idx: number): PlanTier {
+  const n = name.toLowerCase();
+  if (n.includes("basic")) return "basic";
+  if (n.includes("busi")) return "business";
+  if (n.includes("pro")) return "pro";
+  return (["basic", "business", "pro"] as const)[idx % 3];
+}
+
+const TIER_SPOTLIGHT: Record<PlanTier, string> = {
+  basic: "#ff7847",
+  business: "#fbbf24",
+  pro: "#c084fc",
+};
+
 export default function PackageCards({ plans }: { plans: PackagePlan[] }) {
   const [selected, setSelected] = useState(() => Math.max(0, plans.findIndex((p) => p.featured)));
 
@@ -18,25 +34,27 @@ export default function PackageCards({ plans }: { plans: PackagePlan[] }) {
           </button>
         ))}
       </div>
-      {plans.map((plan, idx) => (
-        <article
-          key={plan.name}
-          className={`has-spot${plan.featured ? " unggulan" : ""}${idx === selected ? " m-on" : ""}`}
-        >
-          <SpotlightCard
-            className="paket-spot"
-            theme="light"
-            spotlightColor="#ff7d88"
-            intensity={0.85}
-            spotlightSize={320}
-            softness={0.85}
-            borderGlow={0.55}
-            proximity={70}
-            smoothing={0.35}
-            ambient={false}
-            flare={false}
-            grain={0}
+      {plans.map((plan, idx) => {
+        const tier = getPlanTier(plan.name, idx);
+        return (
+          <article
+            key={plan.name}
+            className={`has-spot tier-${tier}${plan.featured ? " unggulan" : ""}${idx === selected ? " m-on" : ""}`}
           >
+            <SpotlightCard
+              className="paket-spot"
+              theme="light"
+              spotlightColor={TIER_SPOTLIGHT[tier]}
+              intensity={0.85}
+              spotlightSize={320}
+              softness={0.85}
+              borderGlow={0.55}
+              proximity={70}
+              smoothing={0.35}
+              ambient={false}
+              flare={false}
+              grain={0}
+            >
             <div className="paket-inner">
               <div className="paket-head">
                 <div className="paket-title-row">
@@ -66,7 +84,8 @@ export default function PackageCards({ plans }: { plans: PackagePlan[] }) {
             </div>
           </SpotlightCard>
         </article>
-      ))}
+        );
+      })}
     </div>
   );
 }

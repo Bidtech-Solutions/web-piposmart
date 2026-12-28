@@ -3,11 +3,11 @@ import { formatRupiah, plans } from "@/lib/pricing";
 import { whatsappLink } from "@/lib/site";
 import { CheckIcon } from "./marks";
 
-// Warna kepala kartu tiap paket (diambil dari situs asli). Urutan = plans.
+// Warna kepala kartu tiap paket: Basic (oranye-merah), Business (kuning-oranye), Pro (merah-ungu).
 const headerBg = [
-  "bg-[linear-gradient(180deg,#ff4d0a_0%,#e4282c_100%)]",
-  "bg-[linear-gradient(180deg,#e9b95f_0%,#d29a3c_100%)]",
-  "bg-[linear-gradient(180deg,#e9557c_0%,#d13a5f_100%)]",
+  "bg-[linear-gradient(155deg,#ff7a18_0%,#e51418_100%)]",
+  "bg-[linear-gradient(155deg,#f5b400_0%,#e8590c_100%)]",
+  "bg-[linear-gradient(155deg,#e5142b_0%,#7c1fa2_100%)]",
 ];
 
 export default function PlanCards({ t }: { t: Dictionary }) {

@@ -703,14 +703,14 @@ html.lenis body {
 }
 
 .paket .per {
-  color: #ffe1e4;
+  color: rgba(255, 255, 255, 0.92);
   font-size: 14.5px;
   line-height: 1.5;
   margin: 0 0 18px;
 }
 
 .paket .coret {
-  color: #ffc9ce;
+  color: rgba(255, 255, 255, 0.8);
   font-weight: 700;
   font-size: 16px;
   text-decoration: line-through;
@@ -727,13 +727,13 @@ html.lenis body {
 
 .paket .nominal span {
   font-size: 16px;
-  color: #ffe1e4;
+  color: rgba(255, 255, 255, 0.9);
   font-family: var(--font-jakarta), "Plus Jakarta Sans", sans-serif;
   font-weight: 700;
 }
 
 .paket .setara {
-  color: #ffd7da;
+  color: rgba(255, 255, 255, 0.88);
   font-size: 13.5px;
   font-weight: 600;
   margin: 8px 0 0;
@@ -816,6 +816,95 @@ html.lenis body {
 
 .paket article.unggulan a:hover {
   background: #ffe9eb;
+}
+
+/* Gradasi kartu berdasarkan tingkatan paket: Basic (oranye-merah), Business (kuning-oranye), Pro (merah-ungu). */
+.paket article.tier-basic {
+  border-color: #ffd3bd;
+  box-shadow: 0 24px 48px rgba(235, 76, 20, 0.14);
+}
+.paket article.tier-basic .paket-head {
+  background: linear-gradient(155deg, #ff7a18 0%, #e51418 100%);
+}
+.paket article.tier-basic.unggulan {
+  border-color: #f97316;
+  background: linear-gradient(180deg, #ff7a18 0%, #e51418 52%, #b80d12 100%);
+  box-shadow: 0 34px 64px rgba(235, 76, 20, 0.28);
+}
+.paket article.tier-basic.unggulan .paket-head {
+  background: transparent;
+}
+
+.paket article.tier-business {
+  border-color: #fde68a;
+  box-shadow: 0 24px 48px rgba(234, 88, 12, 0.14);
+}
+.paket article.tier-business .paket-head {
+  background: linear-gradient(155deg, #f5b400 0%, #e8590c 100%);
+}
+.paket article.tier-business.unggulan {
+  border-color: #f59e0b;
+  background: linear-gradient(180deg, #f5b400 0%, #eb6b09 48%, #d94e07 100%);
+  box-shadow: 0 34px 64px rgba(234, 88, 12, 0.28);
+}
+.paket article.tier-business.unggulan .paket-head {
+  background: transparent;
+}
+.paket article.tier-business.unggulan .paket-list i {
+  background: #fff;
+  color: #d94e07;
+}
+
+.paket article.tier-pro {
+  border-color: #e9d5ff;
+  box-shadow: 0 24px 48px rgba(124, 31, 162, 0.14);
+}
+.paket article.tier-pro .paket-head {
+  background: linear-gradient(155deg, #e5142b 0%, #7c1fa2 100%);
+}
+.paket article.tier-pro.unggulan {
+  border-color: #9333ea;
+  background: linear-gradient(180deg, #e5142b 0%, #9b1c6d 52%, #6b148c 100%);
+  box-shadow: 0 34px 64px rgba(124, 31, 162, 0.28);
+}
+.paket article.tier-pro.unggulan .paket-head {
+  background: transparent;
+}
+
+/* Override tombol CTA per tier dengan spesifisitas lebih tinggi dari aturan .site-shell umum. */
+.site-shell.site-shell.site-shell.site-shell .paket article.tier-basic:not(.unggulan) a {
+  background: linear-gradient(135deg, #ff7a18 0%, #e51418 100%);
+  color: #fff;
+  box-shadow: 0 10px 22px rgba(235, 76, 20, 0.24);
+}
+.site-shell.site-shell.site-shell.site-shell .paket article.tier-basic:not(.unggulan) a:hover {
+  background: linear-gradient(135deg, #ea580c 0%, #c40f13 100%);
+}
+.site-shell.site-shell.site-shell.site-shell .paket article.tier-business:not(.unggulan) a {
+  background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%);
+  color: #fff;
+  box-shadow: 0 10px 22px rgba(234, 88, 12, 0.24);
+}
+.site-shell.site-shell.site-shell.site-shell .paket article.tier-business.unggulan a {
+  background: #fff;
+  color: #c2410c;
+  box-shadow: 0 10px 22px rgba(124, 45, 18, 0.24);
+}
+.site-shell.site-shell.site-shell.site-shell .paket article.tier-business.unggulan a:hover {
+  background: #fff7ed;
+}
+.site-shell.site-shell.site-shell.site-shell .paket article.tier-pro:not(.unggulan) a {
+  background: linear-gradient(135deg, #dc183a 0%, #7c1fa2 100%);
+  color: #fff;
+  box-shadow: 0 10px 22px rgba(124, 31, 162, 0.24);
+}
+.site-shell.site-shell.site-shell.site-shell .paket article.tier-pro:not(.unggulan) a:hover {
+  background: linear-gradient(135deg, #be123c 0%, #6b21a8 100%);
+}
+.site-shell.site-shell.site-shell.site-shell .paket article.tier-pro.unggulan a {
+  background: #fff;
+  color: #7e22ce;
+  box-shadow: 0 10px 22px rgba(76, 29, 149, 0.24);
 }
 
 @media (max-width: 820px) {
@@ -6999,6 +7088,13 @@ li.open .wc-drop {
 }
 .site-shell.site-shell :is(.harga h2, .artikel h2, .page-sec > h2) {
   margin-bottom: 28px;
+}
+.site-shell.site-shell .compare-sec > h2 {
+  margin-bottom: 10px;
+}
+.site-shell.site-shell .compare-sec > p.sub {
+  margin-left: auto;
+  margin-right: auto;
 }
 
 /* Sambungan busa: section di bawahnya menimpa 2px supaya tidak muncul garis. */

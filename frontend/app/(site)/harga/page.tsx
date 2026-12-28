@@ -6,13 +6,14 @@ import DeviceSlider from "@/components/playful/DeviceSlider";
 import PackageCards from "@/components/playful/PackageCards";
 import { PlayfulPageCta, PlayfulPageHero } from "@/components/playful/PageChrome";
 import PromoCarousel from "@/components/playful/PromoCarousel";
+import CompareTable from "@/components/pricing/CompareTable";
 import {
   FALLBACK_PROMOS,
   type PromoCardItem,
 } from "@/components/playful/siteData";
 import { devicesApi, postsApi, safe, type Post } from "@/lib/api";
 import { getPlans } from "@/lib/content";
-import { getLocale } from "@/lib/locale";
+import { getI18n, getLocale } from "@/lib/locale";
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getLocale();
@@ -85,7 +86,7 @@ const FAQ_EN = [
 ];
 
 export default async function HargaPage() {
-  const locale = await getLocale();
+  const { locale, t } = await getI18n();
   const isEn = locale === "en";
   const emptyPosts = { data: [], page: 1, limit: 10, total: 0 };
 
@@ -121,6 +122,8 @@ export default async function HargaPage() {
           <h2>{isEn ? "Pick the right plan for your laundry" : "Pilih paket buat laundry kamu"}</h2>
           <PackageCards plans={plans} />
         </section>
+
+        <CompareTable t={t} />
 
         <PromoCarousel promos={promos} locale={locale} id="promo-harga" headingId="promo-harga-judul" />
 
