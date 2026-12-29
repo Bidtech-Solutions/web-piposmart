@@ -4,6 +4,7 @@ export const site = {
   whatsapp: "62811773036",
   email: "support@piposmartlaundry.com",
   playStore: "https://play.google.com/store/apps/details?id=com.piposmart.app",
+  appStore: process.env.NEXT_PUBLIC_APP_STORE_URL ?? "",
   social: {
     tiktok: "https://www.tiktok.com/@piposmart.indonesia",
     instagram: "https://www.instagram.com/piposmart/",

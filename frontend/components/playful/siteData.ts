@@ -3,6 +3,7 @@ import type { FeatureIconKey } from "./FeatureIcon";
 
 export const LINKS = {
   playStore: "https://play.google.com/store/apps/details?id=com.piposmart.app",
+  appStore: process.env.NEXT_PUBLIC_APP_STORE_URL ?? "",
   whatsapp: "https://wa.me/62811773036",
   whatsappDemo: "https://wa.me/62811773036?text=Halo%20Piposmart%2C%20saya%20mau%20jadwalkan%20demo",
   email: "mailto:support@piposmartlaundry.com",
