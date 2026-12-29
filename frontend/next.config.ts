@@ -38,6 +38,12 @@ const nextConfig: NextConfig = {
     return [
       // URL lama di WordPress (/kemitraan-2) diarahkan permanen ke /kemitraan.
       { source: "/kemitraan-2", destination: "/kemitraan", permanent: true },
+      // Rute S&K & Kebijakan Privasi berada di /snk/terms dan /snk/privacy-policy.
+      { source: "/snk", destination: "/snk/terms", permanent: true },
+      { source: "/snk/privacy-police", destination: "/snk/privacy-policy", permanent: true },
+      { source: "/privacy", destination: "/snk/privacy-policy", permanent: true },
+      { source: "/syarat-ketentuan", destination: "/snk/terms", permanent: true },
+      { source: "/kebijakan-privasi", destination: "/snk/privacy-policy", permanent: true },
     ];
   },
   async rewrites() {

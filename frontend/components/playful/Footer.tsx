@@ -161,6 +161,12 @@ export default function Footer({ locale }: { locale: Locale }) {
                   <Link href="/bantuan">{isEn ? "Help Center" : "Pusat Bantuan"}</Link>
                 </li>
                 <li>
+                  <Link href="/snk/terms">{isEn ? "Terms & Conditions" : "Syarat & Ketentuan"}</Link>
+                </li>
+                <li>
+                  <Link href="/snk/privacy-policy">{isEn ? "Privacy Policy" : "Kebijakan Privasi"}</Link>
+                </li>
+                <li>
                   <a href={LINKS.guideBook} target="_blank" rel="noopener noreferrer">
                     {isEn ? "Manual Book" : "Buku Panduan"}
                   </a>
@@ -188,13 +194,26 @@ export default function Footer({ locale }: { locale: Locale }) {
         </div>
 
         <div className="kaki-bottom">
-          <p className="kaki-desc">
-            {isEn
-              ? "From kilo wash-and-fold to multi-branch outlets, Piposmart keeps orders, customer deposits, and seven automatic financial reports organized."
-              : "Dari laundry kiloan hingga jaringan multi-outlet, Piposmart menjaga transaksi kasir, deposit pelanggan, dan tujuh laporan keuangan tetap rapi otomatis."}
-          </p>
+          <div>
+            <p className="kaki-desc">
+              {isEn
+                ? "From kilo wash-and-fold to multi-branch outlets, Piposmart keeps orders, customer deposits, and seven automatic financial reports organized."
+                : "Dari laundry kiloan hingga jaringan multi-outlet, Piposmart menjaga transaksi kasir, deposit pelanggan, dan tujuh laporan keuangan tetap rapi otomatis."}
+            </p>
+            <p className="kaki-license">
+              {isEn
+                ? "Official Piposmart Application Usage License · PT Piposmart Digital Indonesia."
+                : "Lisensi Penggunaan Resmi Aplikasi Kasir Laundry Piposmart · PT Piposmart Digital Indonesia."}
+            </p>
+          </div>
 
           <div className="kaki-legal">
+            <Link href="/snk/terms">
+              {isEn ? "TERMS & CONDITIONS" : "SYARAT & KETENTUAN"}
+            </Link>
+            <Link href="/snk/privacy-policy">
+              {isEn ? "PRIVACY POLICY" : "KEBIJAKAN PRIVASI"}
+            </Link>
             <a href={LINKS.guideBook} target="_blank" rel="noopener noreferrer">
               {isEn ? "MANUAL BOOK" : "BUKU PANDUAN"}
             </a>
@@ -202,6 +221,14 @@ export default function Footer({ locale }: { locale: Locale }) {
               {isEn ? "CONTACT SUPPORT" : "HUBUNGI KAMI"}
             </a>
           </div>
+        </div>
+
+        <div className="kaki-copyright">
+          <span>
+            {isEn
+              ? "Copyright © 2026 PT Piposmart Digital Indonesia. All rights reserved."
+              : "Copyright © 2026 PT Piposmart Digital Indonesia. Seluruh hak cipta dilindungi."}
+          </span>
         </div>
       </div>
 

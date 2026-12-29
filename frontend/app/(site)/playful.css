@@ -1955,10 +1955,27 @@ footer.kaki.kaki-red a.kaki-pill:hover {
   color: rgba(255, 255, 255, 0.86);
 }
 
+.kaki-license {
+  margin: 10px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.kaki-copyright {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.22);
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.88);
+  text-align: center;
+}
+
 .kaki-legal {
   display: flex;
   flex-wrap: wrap;
-  gap: 28px;
+  gap: 18px 26px;
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -4671,6 +4688,14 @@ footer.kaki.kaki-red a.kaki-pill:hover {
   color: #fff;
   border: 1px solid rgba(255, 255, 255, 0.08);
   transition: background 0.2s, transform 0.2s;
+}
+
+.header .nav-drop a.nav-store-badge.is-coming-soon {
+  background: #2b222d;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+.header .nav-drop a.nav-store-badge.is-coming-soon .nav-store-meta small {
+  color: #ffd37a;
 }
 
 .header .nav-drop a.nav-store-badge:hover {
