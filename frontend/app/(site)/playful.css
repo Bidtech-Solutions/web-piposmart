@@ -1962,6 +1962,16 @@ footer.kaki.kaki-red a.kaki-pill:hover {
   color: rgba(255, 255, 255, 0.78);
 }
 
+.kaki-copyright {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.22);
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.88);
+  text-align: center;
+}
+
 .kaki-legal {
   display: flex;
   flex-wrap: wrap;

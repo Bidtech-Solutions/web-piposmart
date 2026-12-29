@@ -222,6 +222,14 @@ export default function Footer({ locale }: { locale: Locale }) {
             </a>
           </div>
         </div>
+
+        <div className="kaki-copyright">
+          <span>
+            {isEn
+              ? "© 2026 PT Piposmart Digital Indonesia. All rights reserved."
+              : "© 2026 PT Piposmart Digital Indonesia. Seluruh hak cipta dilindungi."}
+          </span>
+        </div>
       </div>
 
       <div className="kaki-nama" aria-hidden="true">
