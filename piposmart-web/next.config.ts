@@ -34,6 +34,9 @@ const nextConfig: NextConfig = {
       { source: "/privacy", destination: "/snk/privacy-policy", permanent: true },
       { source: "/syarat-ketentuan", destination: "/snk/terms", permanent: true },
       { source: "/kebijakan-privasi", destination: "/snk/privacy-policy", permanent: true },
+      // Pintasan auth menuju dashboard.
+      { source: "/login", destination: "/dashboard/login", permanent: false },
+      { source: "/register", destination: "/dashboard/register", permanent: false },
     ];
   },
   async rewrites() {

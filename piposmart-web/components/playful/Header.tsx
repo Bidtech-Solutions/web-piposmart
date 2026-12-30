@@ -352,25 +352,14 @@ export default function Header() {
             );
           })}
 
-          <a
-            className="nav-unduh"
-            href={LINKS.playStore}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={closeAllMenus}
-          >
-            Unduh
-          </a>
+          <Link className="nav-unduh" href="/dashboard/login" onClick={closeAllMenus}>
+            Login
+          </Link>
         </nav>
 
-        <a
-          className="btn-unduh"
-          href={LINKS.playStore}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Unduh
-        </a>
+        <Link className="btn-unduh" href="/dashboard/login" onClick={closeAllMenus}>
+          Login
+        </Link>
 
         <button
           type="button"
