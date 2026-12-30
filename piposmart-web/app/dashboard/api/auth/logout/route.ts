@@ -24,6 +24,7 @@ export async function POST(req: NextRequest) {
       token: session.token,
       clientIP,
       userAgent: ua,
+      apiEnv: session.apiEnv === "dev" ? "dev" : "prod",
     }).catch(() => {});
   }
 

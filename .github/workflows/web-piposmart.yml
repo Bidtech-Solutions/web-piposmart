@@ -195,6 +195,7 @@ jobs:
       APP_DOMAIN: ${{ vars.APP_DOMAIN || 'piposmart.com' }}
       CMS_DOMAIN: ${{ vars.CMS_DOMAIN || 'cms.piposmart.com' }}
       PIPO_API_URL: ${{ vars.PIPO_API_URL || 'https://api.piposmart.com' }}
+      DOMAIN_API_DEV: ${{ vars.DOMAIN_API_DEV || 'api-dev.piposmart.com' }}
       GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID || '' }}
       APPLE_CLIENT_ID: ${{ vars.APPLE_CLIENT_ID || '' }}
       APPLE_REDIRECT_URI: ${{ vars.APPLE_REDIRECT_URI || '' }}
@@ -234,6 +235,7 @@ jobs:
           put APP_DOMAIN           "$APP_DOMAIN"
           put CMS_DOMAIN           "$CMS_DOMAIN"
           put PIPO_API_URL         "$PIPO_API_URL"
+          put DOMAIN_API_DEV       "${DOMAIN_API_DEV:-api-dev.piposmart.com}"
           put GOOGLE_CLIENT_ID     "$GOOGLE_CLIENT_ID"
           put APPLE_CLIENT_ID      "$APPLE_CLIENT_ID"
           put APPLE_REDIRECT_URI   "$APPLE_REDIRECT_URI"

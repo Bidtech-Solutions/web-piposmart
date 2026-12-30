@@ -14,7 +14,7 @@ export default async function DashboardAppLayout({ children }: { children: React
   }
 
   return (
-    <DashboardProvider user={ctx.user} outlets={ctx.outlets} activeOutlet={ctx.activeOutlet}>
+    <DashboardProvider user={ctx.user} outlets={ctx.outlets} activeOutlet={ctx.activeOutlet} apiEnv={ctx.apiEnv}>
       <DashboardShell>{children}</DashboardShell>
     </DashboardProvider>
   );

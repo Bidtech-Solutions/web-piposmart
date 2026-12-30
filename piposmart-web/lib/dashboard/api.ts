@@ -8,12 +8,32 @@ import {
   type DashboardUser,
   type OutletItem,
 } from "./permissions";
-import { decodeJwtClaims, readDashboardSession } from "./session";
+import { decodeJwtClaims, readDashboardSession, type ApiEnv } from "./session";
 import { extractClientIP, signApiRequest } from "./signer";
 
-export function pipoApiBaseUrl(): string {
+function normalizeApiUrl(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/, "");
+  if (!trimmed) return "";
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+}
+
+export function pipoDevApiBaseUrl(): string | null {
+  const raw = process.env.DOMAIN_API_DEV?.trim();
+  if (raw && /^(off|none|false|disabled)$/i.test(raw)) return null;
+  const devUrl = normalizeApiUrl(raw || "api-dev.piposmart.com");
+  const prodUrl = normalizeApiUrl(process.env.PIPO_API_URL?.trim() || "http://localhost:8081");
+  if (!devUrl || devUrl.toLowerCase() === prodUrl.toLowerCase()) return null;
+  return devUrl;
+}
+
+export function pipoApiBaseUrl(apiEnv: ApiEnv = "prod"): string {
+  if (apiEnv === "dev") {
+    const dev = pipoDevApiBaseUrl();
+    if (dev) return dev;
+  }
   const raw = process.env.PIPO_API_URL?.trim() || "http://localhost:8081";
-  return raw.replace(/\/+$/, "");
+  return normalizeApiUrl(raw);
 }
 
 export type PipoApiEnvelope<T = unknown> = {
@@ -32,6 +52,7 @@ export async function pipoApiFetch(
     token?: string;
     clientIP?: string;
     userAgent?: string;
+    apiEnv?: ApiEnv;
   },
 ): Promise<{ ok: boolean; status: number; rawText: string; json: PipoApiEnvelope | null }> {
   const method = (init?.method ?? "GET").toUpperCase();
@@ -78,7 +99,7 @@ export async function pipoApiFetch(
     reqHeaders.Authorization = `Bearer ${init.token}`;
   }
 
-  const res = await fetch(`${pipoApiBaseUrl()}${fullPath}`, {
+  const res = await fetch(`${pipoApiBaseUrl(init?.apiEnv)}${fullPath}`, {
     method,
     headers: reqHeaders,
     body: method === "GET" || method === "HEAD" ? undefined : new Uint8Array(bodyBuf),
@@ -100,20 +121,23 @@ export async function getDashboardAuthContext(): Promise<{
   outlets: ReturnType<typeof normalizeOutlet>[];
   activeOutlet: ReturnType<typeof normalizeOutlet> | null;
   token: string;
+  apiEnv: ApiEnv;
 } | null> {
   const session = await readDashboardSession();
   if (!session) return null;
 
   if (isDemoToken(session.token)) {
     if (!isDemoModeEnabled()) return null;
-    return getDemoAuthContext(session.token);
+    const demoCtx = getDemoAuthContext(session.token);
+    return demoCtx ? { ...demoCtx, apiEnv: "prod" } : null;
   }
 
+  const apiEnv: ApiEnv = session.apiEnv === "dev" ? "dev" : "prod";
   const claims = decodeJwtClaims(session.token);
 
   const [meRes, outletsRes] = await Promise.all([
-    pipoApiFetch("/auth/me", { token: session.token }).catch(() => null),
-    pipoApiFetch("/outlet/list", { token: session.token }).catch(() => null),
+    pipoApiFetch("/auth/me", { token: session.token, apiEnv }).catch(() => null),
+    pipoApiFetch("/outlet/list", { token: session.token, apiEnv }).catch(() => null),
   ]);
 
   if (!meRes || !meRes.ok || !meRes.json?.data) {
@@ -144,5 +168,5 @@ export async function getDashboardAuthContext(): Promise<{
   const outlets = rawOutlets.map(normalizeOutlet).filter((o) => o.id !== "");
   const activeOutlet = outlets.find((o) => o.id === user.outletId) ?? outlets[0] ?? null;
 
-  return { user, outlets, activeOutlet, token: session.token };
+  return { user, outlets, activeOutlet, token: session.token, apiEnv };
 }

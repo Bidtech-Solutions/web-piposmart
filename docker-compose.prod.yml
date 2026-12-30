@@ -140,6 +140,7 @@ services:
       API_INTERNAL_URL: http://backend:8080
       SITE_URL: https://${APP_DOMAIN}
       PIPO_API_URL: ${PIPO_API_URL:-https://api.piposmart.com}
+      DOMAIN_API_DEV: ${DOMAIN_API_DEV:-api-dev.piposmart.com}
       PIPO_KEY_DIR: /data/keys
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       APPLE_CLIENT_ID: ${APPLE_CLIENT_ID:-}

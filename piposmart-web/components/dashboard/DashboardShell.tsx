@@ -235,7 +235,7 @@ function setSidebarCollapsed(next: boolean) {
 
 export default function DashboardShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { user, outlets, activeOutlet, switchingOutlet, switchOutlet, logout } = useDashboard();
+  const { user, outlets, activeOutlet, apiEnv, switchingOutlet, switchOutlet, logout } = useDashboard();
   const collapsed = useSyncExternalStore(subscribeSidebar, getSidebarCollapsed, () => false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [outletMenuOpen, setOutletMenuOpen] = useState(false);
@@ -839,6 +839,17 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
                     </div>
                   )}
                 </div>
+              )}
+
+              {apiEnv === "dev" && (
+                <span
+                  role="status"
+                  title="Terhubung ke server API Development (api-dev.piposmart.com)"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-bold tracking-tight text-amber-800"
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden="true" />
+                  (Development)
+                </span>
               )}
             </div>
 

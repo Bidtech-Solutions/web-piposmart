@@ -60,11 +60,13 @@ export async function POST(req: NextRequest) {
   const clientIP = extractClientIP((name) => req.headers.get(name));
   const ua = req.headers.get("user-agent") ?? "PiposmartWeb/1.0";
 
+  const apiEnv = session.apiEnv === "dev" ? "dev" : "prod";
   const upstream = await pipoApiFetch("/outlet/switch", {
     method: "POST",
     token: session.token,
     clientIP,
     userAgent: ua,
+    apiEnv,
     body: JSON.stringify({ outlet_id: outletId }),
   });
 
@@ -82,7 +84,7 @@ export async function POST(req: NextRequest) {
 
   const res = NextResponse.json({ status: true, message: "Berhasil pindah outlet" });
   if (nextToken) {
-    setSessionCookieOnResponse(res, nextToken);
+    setSessionCookieOnResponse(res, nextToken, apiEnv);
   }
   return res;
 }

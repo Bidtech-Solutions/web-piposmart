@@ -11,6 +11,7 @@ type DashboardContextValue = {
   user: DashboardUser;
   outlets: NormalizedOutlet[];
   activeOutlet: NormalizedOutlet | null;
+  apiEnv: "prod" | "dev";
   switchingOutlet: boolean;
   switchOutlet: (outletId: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -22,11 +23,13 @@ export function DashboardProvider({
   user,
   outlets,
   activeOutlet,
+  apiEnv = "prod",
   children,
 }: {
   user: DashboardUser;
   outlets: NormalizedOutlet[];
   activeOutlet: NormalizedOutlet | null;
+  apiEnv?: "prod" | "dev";
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -63,7 +66,7 @@ export function DashboardProvider({
 
   return (
     <DashboardContext.Provider
-      value={{ user, outlets, activeOutlet, switchingOutlet, switchOutlet, logout }}
+      value={{ user, outlets, activeOutlet, apiEnv, switchingOutlet, switchOutlet, logout }}
     >
       {children}
     </DashboardContext.Provider>

@@ -8,6 +8,7 @@ import {
   readDashboardSession,
   setSessionCookieOnResponse,
   shouldRefreshSession,
+  type ApiEnv,
 } from "@/lib/dashboard/session";
 import { extractClientIP } from "@/lib/dashboard/signer";
 
@@ -70,6 +71,7 @@ async function handleProxy(req: NextRequest, context: { params: Promise<{ path: 
   const ua = req.headers.get("user-agent") ?? "PiposmartWeb/1.0";
 
   let activeToken: string | undefined;
+  let activeApiEnv: ApiEnv = "prod";
   let refreshedToken: string | null = null;
 
   if (!publicRoute) {
@@ -80,6 +82,7 @@ async function handleProxy(req: NextRequest, context: { params: Promise<{ path: 
       return res;
     }
     activeToken = session.token;
+    activeApiEnv = session.apiEnv === "dev" ? "dev" : "prod";
 
     if (isDemoToken(activeToken)) {
       if (!isDemoModeEnabled()) {
@@ -103,6 +106,7 @@ async function handleProxy(req: NextRequest, context: { params: Promise<{ path: 
         token: session.token,
         clientIP,
         userAgent: ua,
+        apiEnv: activeApiEnv,
       }).catch(() => null);
       const refData = (refRes?.json?.data ?? {}) as Record<string, unknown>;
       if (refRes?.ok && typeof refData.access_token === "string" && refData.access_token) {
@@ -127,9 +131,10 @@ async function handleProxy(req: NextRequest, context: { params: Promise<{ path: 
       token: activeToken,
       clientIP,
       userAgent: ua,
+      apiEnv: activeApiEnv,
     });
   } catch (err) {
-    const target = `${pipoApiBaseUrl()}/api/v1/${relPath}`;
+    const target = `${pipoApiBaseUrl(activeApiEnv)}/api/v1/${relPath}`;
     console.error(`[dashboard-proxy] ${req.method} ${target} gagal:`, err);
     const detail =
       process.env.NODE_ENV !== "production"
@@ -153,7 +158,7 @@ async function handleProxy(req: NextRequest, context: { params: Promise<{ path: 
   if (upstream.status === 401 && !publicRoute) {
     clearSessionCookieOnResponse(res);
   } else if (refreshedToken) {
-    setSessionCookieOnResponse(res, refreshedToken);
+    setSessionCookieOnResponse(res, refreshedToken, activeApiEnv);
   }
   return res;
 }

@@ -1,9 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { pipoApiBaseUrl, pipoApiFetch } from "@/lib/dashboard/api";
+import { pipoApiBaseUrl, pipoApiFetch, pipoDevApiBaseUrl } from "@/lib/dashboard/api";
 import { verifyDashboardOrigin } from "@/lib/dashboard/csrf";
 import { describeDeviceFromUA } from "@/lib/dashboard/device";
-import { setSessionCookieOnResponse } from "@/lib/dashboard/session";
+import { setSessionCookieOnResponse, type ApiEnv } from "@/lib/dashboard/session";
 import { extractClientIP } from "@/lib/dashboard/signer";
 
 export const runtime = "nodejs";
@@ -29,22 +29,45 @@ export async function POST(req: NextRequest) {
   const ua = req.headers.get("user-agent") ?? "PiposmartWeb/1.0";
   const clientIP = extractClientIP((name) => req.headers.get(name));
 
-  let upstream;
-  try {
-    upstream = await pipoApiFetch("/auth/apple", {
-      method: "POST",
-      clientIP,
-      userAgent: ua,
-      body: JSON.stringify({
-        idToken,
-        email: (body.email ?? "").trim(),
-        name: (body.name ?? "").trim(),
-        platform: "web",
-        device_name: describeDeviceFromUA(ua),
-      }),
-    });
-  } catch (err) {
-    console.error(`[dashboard-apple] POST ${pipoApiBaseUrl()}/api/v1/auth/apple gagal:`, err);
+  const payload = JSON.stringify({
+    idToken,
+    email: (body.email ?? "").trim(),
+    name: (body.name ?? "").trim(),
+    platform: "web",
+    device_name: describeDeviceFromUA(ua),
+  });
+
+  async function tryApple(apiEnv: ApiEnv) {
+    try {
+      return await pipoApiFetch("/auth/apple", {
+        method: "POST",
+        clientIP,
+        userAgent: ua,
+        body: payload,
+        apiEnv,
+      });
+    } catch (err) {
+      console.error(`[dashboard-apple] POST ${pipoApiBaseUrl(apiEnv)}/api/v1/auth/apple gagal:`, err);
+      return null;
+    }
+  }
+
+  let resolvedEnv: ApiEnv = "prod";
+  let upstream = await tryApple("prod");
+  const prodData = (upstream?.ok && upstream.json?.data ? upstream.json.data : null) as Record<string, unknown> | null;
+  const prodToken = typeof prodData?.access_token === "string" ? prodData.access_token : "";
+
+  if (!prodToken && pipoDevApiBaseUrl()) {
+    const devUpstream = await tryApple("dev");
+    const devData = (devUpstream?.ok && devUpstream.json?.data ? devUpstream.json.data : null) as Record<string, unknown> | null;
+    const devToken = typeof devData?.access_token === "string" ? devData.access_token : "";
+    if (devToken || (!upstream && devUpstream)) {
+      upstream = devUpstream;
+      resolvedEnv = "dev";
+    }
+  }
+
+  if (!upstream) {
     return NextResponse.json(
       { status: false, message: "Tidak dapat terhubung ke server PipoSmart API." },
       { status: 502 },
@@ -83,8 +106,9 @@ export async function POST(req: NextRequest) {
   const res = NextResponse.json({
     status: true,
     message: upstream.json.message || "Apple Login berhasil",
+    api_env: resolvedEnv,
     data: safeData,
   });
-  setSessionCookieOnResponse(res, accessToken);
+  setSessionCookieOnResponse(res, accessToken, resolvedEnv);
   return res;
 }

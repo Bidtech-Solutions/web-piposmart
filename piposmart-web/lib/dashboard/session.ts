@@ -23,9 +23,12 @@ export type DecodedJwtClaims = {
   exp?: number;
 };
 
+export type ApiEnv = "prod" | "dev";
+
 export type StoredSession = {
   token: string;
   exp: number;
+  apiEnv?: ApiEnv;
 };
 
 /** Decodes JWT payload claims (without verifying signature; api verifies JWT on every request). */
@@ -77,6 +80,7 @@ export function decryptSessionPayload(encoded: string): StoredSession | null {
     return {
       token: parsed.token,
       exp: typeof parsed.exp === "number" ? parsed.exp : decodeJwtClaims(parsed.token).exp ?? 0,
+      apiEnv: parsed.apiEnv === "dev" ? "dev" : "prod",
     };
   } catch {
     return null;
@@ -108,12 +112,12 @@ function cookieBaseOptions(maxAgeSec: number) {
 }
 
 /** Writes the encrypted session cookie (auto-chunking if > 3.5 KB to respect browser 4 KB limit). */
-export function setSessionCookieOnResponse(res: NextResponse, token: string) {
+export function setSessionCookieOnResponse(res: NextResponse, token: string, apiEnv: ApiEnv = "prod") {
   const claims = decodeJwtClaims(token);
   const nowSec = Math.floor(Date.now() / 1000);
   const exp = claims.exp && claims.exp > nowSec ? claims.exp : nowSec + 7 * 24 * 60 * 60;
   const maxAge = Math.max(60, exp - nowSec);
-  const encoded = encryptSessionPayload({ token, exp });
+  const encoded = encryptSessionPayload({ token, exp, apiEnv });
   const chunks = splitCookieValue(encoded);
 
   if (chunks.length === 1) {
