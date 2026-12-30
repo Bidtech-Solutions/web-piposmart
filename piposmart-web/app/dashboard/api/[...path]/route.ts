@@ -1,0 +1,165 @@
+import { NextResponse, type NextRequest } from "next/server";
+
+import { pipoApiBaseUrl, pipoApiFetch } from "@/lib/dashboard/api";
+import { verifyDashboardOrigin } from "@/lib/dashboard/csrf";
+import { handleDemoApiRequest, isDemoModeEnabled, isDemoToken } from "@/lib/dashboard/demo";
+import {
+  clearSessionCookieOnResponse,
+  readDashboardSession,
+  setSessionCookieOnResponse,
+  shouldRefreshSession,
+} from "@/lib/dashboard/session";
+import { extractClientIP } from "@/lib/dashboard/signer";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const PUBLIC_PREFIXES = [
+  "auth/register/",
+  "auth/forgot-password/",
+  "location/",
+];
+
+const ALLOWED_AUTH_PREFIXES = [
+  "auth/me",
+  "auth/sessions",
+  "outlet/",
+  "dashboard/",
+  "finance/",
+  "report/",
+  "report-customer/",
+  "summary/",
+  "status/",
+  "transactions",
+  "pelanggan",
+  "expenses",
+  "layanan",
+  "items",
+  "parfums",
+  "discounts",
+  "raks",
+  "inventory",
+  "employees",
+  "roles",
+];
+
+function isPublicEndpoint(relPath: string): boolean {
+  return PUBLIC_PREFIXES.some((prefix) => relPath.startsWith(prefix));
+}
+
+function isAllowedEndpoint(relPath: string): boolean {
+  if (isPublicEndpoint(relPath)) return true;
+  return ALLOWED_AUTH_PREFIXES.some(
+    (prefix) => relPath === prefix || relPath.startsWith(prefix.endsWith("/") ? prefix : `${prefix}/`) || relPath === prefix.replace(/\/$/, ""),
+  );
+}
+
+async function handleProxy(req: NextRequest, context: { params: Promise<{ path: string[] }> }) {
+  if (!verifyDashboardOrigin(req)) {
+    return NextResponse.json({ status: false, message: "Origin permintaan tidak valid" }, { status: 403 });
+  }
+
+  const { path: segments } = await context.params;
+  const relPath = (segments ?? []).join("/").replace(/^\/+/, "");
+  if (!relPath || relPath.includes("..") || !isAllowedEndpoint(relPath)) {
+    return NextResponse.json({ status: false, message: "Endpoint tidak diizinkan" }, { status: 404 });
+  }
+
+  const publicRoute = isPublicEndpoint(relPath);
+  const clientIP = extractClientIP((name) => req.headers.get(name));
+  const ua = req.headers.get("user-agent") ?? "PiposmartWeb/1.0";
+
+  let activeToken: string | undefined;
+  let refreshedToken: string | null = null;
+
+  if (!publicRoute) {
+    const session = await readDashboardSession();
+    if (!session) {
+      const res = NextResponse.json({ status: false, message: "Sesi berakhir. Silakan login kembali." }, { status: 401 });
+      clearSessionCookieOnResponse(res);
+      return res;
+    }
+    activeToken = session.token;
+
+    if (isDemoToken(activeToken)) {
+      if (!isDemoModeEnabled()) {
+        const res = NextResponse.json({ status: false, message: "Mode demo tidak aktif" }, { status: 401 });
+        clearSessionCookieOnResponse(res);
+        return res;
+      }
+      const demoResp = handleDemoApiRequest({
+        token: activeToken,
+        method: req.method,
+        relPath,
+        searchParams: req.nextUrl.searchParams,
+      });
+      return NextResponse.json(demoResp.body, { status: demoResp.status });
+    }
+
+    // Auto-refresh token bila masa berlaku tersisa < 24 jam (mempertahankan sid).
+    if (shouldRefreshSession(session)) {
+      const refRes = await pipoApiFetch("/auth/refresh-token", {
+        method: "POST",
+        token: session.token,
+        clientIP,
+        userAgent: ua,
+      }).catch(() => null);
+      const refData = (refRes?.json?.data ?? {}) as Record<string, unknown>;
+      if (refRes?.ok && typeof refData.access_token === "string" && refData.access_token) {
+        activeToken = refData.access_token;
+        refreshedToken = refData.access_token;
+      }
+    }
+  }
+
+  const query = req.nextUrl.search || "";
+  const bodyBuf =
+    req.method === "GET" || req.method === "HEAD"
+      ? Buffer.alloc(0)
+      : Buffer.from(await req.arrayBuffer());
+
+  let upstream;
+  try {
+    upstream = await pipoApiFetch(`/${relPath}${query}`, {
+      method: req.method,
+      body: bodyBuf,
+      contentType: req.headers.get("content-type") ?? undefined,
+      token: activeToken,
+      clientIP,
+      userAgent: ua,
+    });
+  } catch (err) {
+    const target = `${pipoApiBaseUrl()}/api/v1/${relPath}`;
+    console.error(`[dashboard-proxy] ${req.method} ${target} gagal:`, err);
+    const detail =
+      process.env.NODE_ENV !== "production"
+        ? err instanceof Error
+          ? `${err.message}${(err as { cause?: unknown }).cause ? ` (${String((err as { cause?: unknown }).cause)})` : ""} -> ${target}`
+          : `${String(err)} -> ${target}`
+        : undefined;
+    return NextResponse.json(
+      { status: false, message: "Gagal menghubungi server API PipoSmart", ...(detail ? { detail } : {}) },
+      { status: 502 },
+    );
+  }
+
+  const res = upstream.json
+    ? NextResponse.json(upstream.json, { status: upstream.status })
+    : new NextResponse(upstream.rawText, {
+        status: upstream.status,
+        headers: { "Content-Type": "text/plain; charset=utf-8" },
+      });
+
+  if (upstream.status === 401 && !publicRoute) {
+    clearSessionCookieOnResponse(res);
+  } else if (refreshedToken) {
+    setSessionCookieOnResponse(res, refreshedToken);
+  }
+  return res;
+}
+
+export const GET = handleProxy;
+export const POST = handleProxy;
+export const PUT = handleProxy;
+export const PATCH = handleProxy;
+export const DELETE = handleProxy;

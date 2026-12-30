@@ -1,0 +1,2 @@
+# Placeholder so //go:embed all:dist compiles in local dev/test before Vite build.
+# Production Docker builds copy piposmart-cms/frontend/dist/* into this directory.

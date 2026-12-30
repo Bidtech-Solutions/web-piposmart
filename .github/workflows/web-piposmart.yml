@@ -1,14 +1,12 @@
 # ============================================================================
-# Piposmart CI/CD
+# Piposmart Unified CI/CD (CMS + Marketing Web + Dashboard Nasabah)
 #
-#   PR to main        -> lint/test only
-#   push to main      -> lint/test -> build & push changed images to GHCR
+#   PR to main        -> lint/typecheck/test only (for changed project)
+#   push to main      -> test -> build & push changed image(s) to GHCR
 #                        -> upload docker-compose.prod.yml + generated .env to VPS
-#                        -> docker compose pull && up -d --wait
+#                        -> docker compose pull && up -d --remove-orphans --wait
 #                        -> bootstrap initial media, articles & devices (when empty)
-#   workflow_dispatch -> rebuild both images and redeploy
-#
-# Only the part that changed is rebuilt (backend/ or frontend/).
+#   workflow_dispatch -> rebuild both images (CMS + Web) and redeploy
 # ============================================================================
 name: web-piposmart
 
@@ -42,8 +40,8 @@ jobs:
     permissions:
       pull-requests: read
     outputs:
-      backend: ${{ steps.filter.outputs.backend == 'true' || github.event_name == 'workflow_dispatch' }}
-      frontend: ${{ steps.filter.outputs.frontend == 'true' || github.event_name == 'workflow_dispatch' }}
+      cms: ${{ steps.filter.outputs.cms == 'true' || steps.filter.outputs.infra == 'true' || github.event_name == 'workflow_dispatch' }}
+      web: ${{ steps.filter.outputs.web == 'true' || steps.filter.outputs.infra == 'true' || github.event_name == 'workflow_dispatch' }}
       infra: ${{ steps.filter.outputs.infra == 'true' || github.event_name == 'workflow_dispatch' }}
       image_prefix: ${{ steps.prefix.outputs.value }}
     steps:
@@ -52,10 +50,10 @@ jobs:
         uses: dorny/paths-filter@v3
         with:
           filters: |
-            backend:
-              - 'backend/**'
-            frontend:
-              - 'frontend/**'
+            cms:
+              - 'piposmart-cms/**'
+            web:
+              - 'piposmart-web/**'
             infra:
               - 'docker-compose.prod.yml'
               - '.github/workflows/web-piposmart.yml'
@@ -65,44 +63,63 @@ jobs:
         run: echo "value=${REGISTRY}/${GITHUB_REPOSITORY_OWNER,,}/piposmart" >> "$GITHUB_OUTPUT"
 
   # ---------------------------------------------------------------- checks --
-  backend-ci:
+  cms-frontend-ci:
     needs: changes
-    if: needs.changes.outputs.backend == 'true'
+    if: needs.changes.outputs.cms == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: backend
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.sum
-      - run: go vet ./...
-      - run: go test ./...
-
-  frontend-ci:
-    needs: changes
-    if: needs.changes.outputs.frontend == 'true'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
+        working-directory: piposmart-cms/frontend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: piposmart-cms/frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+
+  cms-backend-ci:
+    needs: changes
+    if: needs.changes.outputs.cms == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: piposmart-cms/backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: piposmart-cms/backend/go.mod
+          cache-dependency-path: piposmart-cms/backend/go.sum
+      - run: go vet ./...
+      - run: go test ./...
+
+  web-ci:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: piposmart-web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: piposmart-web/package-lock.json
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
 
   # ----------------------------------------------------------------- build --
-  build-backend:
-    needs: [changes, backend-ci]
-    if: github.event_name != 'pull_request' && needs.changes.outputs.backend == 'true'
+  build-cms:
+    needs: [changes, cms-frontend-ci, cms-backend-ci]
+    if: github.event_name != 'pull_request' && needs.changes.outputs.cms == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -117,18 +134,21 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@v6
         with:
-          context: backend
+          context: piposmart-cms
+          file: piposmart-cms/Dockerfile
+          build-args: |
+            VITE_PUBLIC_SITE_URL=https://${{ vars.APP_DOMAIN || 'piposmart.com' }}
           push: true
           tags: |
             ${{ needs.changes.outputs.image_prefix }}-backend:latest
             ${{ needs.changes.outputs.image_prefix }}-backend:sha-${{ github.sha }}
           labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-          cache-from: type=gha,scope=backend
-          cache-to: type=gha,mode=max,scope=backend
+          cache-from: type=gha,scope=cms
+          cache-to: type=gha,mode=max,scope=cms
 
-  build-frontend:
-    needs: [changes, frontend-ci]
-    if: github.event_name != 'pull_request' && needs.changes.outputs.frontend == 'true'
+  build-web:
+    needs: [changes, web-ci]
+    if: github.event_name != 'pull_request' && needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -143,7 +163,11 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@v6
         with:
-          context: frontend
+          context: piposmart-web
+          file: piposmart-web/Dockerfile
+          build-args: |
+            CMS_INTERNAL_URL=http://backend:8080
+            SITE_URL=https://${{ vars.APP_DOMAIN || 'piposmart.com' }}
           push: true
           tags: |
             ${{ needs.changes.outputs.image_prefix }}-frontend:latest
@@ -154,23 +178,26 @@ jobs:
 
   # ---------------------------------------------------------------- deploy --
   deploy:
-    needs: [changes, build-backend, build-frontend]
-    # Run when something deployable changed and no build failed (skipped builds are fine).
+    needs: [changes, build-cms, build-web]
     if: >-
-      always() &&
-      github.event_name != 'pull_request' &&
-      github.ref == 'refs/heads/main' &&
-      !contains(needs.*.result, 'failure') &&
-      !contains(needs.*.result, 'cancelled') &&
-      (needs.changes.outputs.backend == 'true' ||
-       needs.changes.outputs.frontend == 'true' ||
-       needs.changes.outputs.infra == 'true')
+      always()
+      && github.event_name != 'pull_request'
+      && github.ref == 'refs/heads/main'
+      && needs.changes.result == 'success'
+      && (needs.build-cms.result == 'success' || needs.build-cms.result == 'skipped')
+      && (needs.build-web.result == 'success' || needs.build-web.result == 'skipped')
+      && (needs.changes.outputs.cms == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.infra == 'true')
     runs-on: ubuntu-latest
     environment:
       name: production
       url: https://${{ vars.APP_DOMAIN || 'piposmart.com' }}
     env:
       APP_DOMAIN: ${{ vars.APP_DOMAIN || 'piposmart.com' }}
+      CMS_DOMAIN: ${{ vars.CMS_DOMAIN || 'cms.piposmart.com' }}
+      PIPO_API_URL: ${{ vars.PIPO_API_URL || 'https://api.piposmart.com' }}
+      GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID || '' }}
+      APPLE_CLIENT_ID: ${{ vars.APPLE_CLIENT_ID || '' }}
+      APPLE_REDIRECT_URI: ${{ vars.APPLE_REDIRECT_URI || '' }}
     permissions:
       contents: read
       packages: read
@@ -205,6 +232,11 @@ jobs:
           umask 022
           : > .env
           put APP_DOMAIN           "$APP_DOMAIN"
+          put CMS_DOMAIN           "$CMS_DOMAIN"
+          put PIPO_API_URL         "$PIPO_API_URL"
+          put GOOGLE_CLIENT_ID     "$GOOGLE_CLIENT_ID"
+          put APPLE_CLIENT_ID      "$APPLE_CLIENT_ID"
+          put APPLE_REDIRECT_URI   "$APPLE_REDIRECT_URI"
           put TRAEFIK_NETWORK      "$TRAEFIK_NETWORK"
           put TRAEFIK_ENTRYPOINT   "$TRAEFIK_ENTRYPOINT"
           put TRAEFIK_CERTRESOLVER "$TRAEFIK_CERTRESOLVER"
@@ -274,7 +306,7 @@ jobs:
 
       - name: Bootstrap initial media, articles & devices
         env:
-          APP_DOMAIN: ${{ env.APP_DOMAIN }}
+          CMS_DOMAIN: ${{ env.CMS_DOMAIN }}
           ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
         run: |
@@ -283,4 +315,4 @@ jobs:
             echo "::notice::ADMIN_EMAIL atau ADMIN_PASSWORD belum diset di GitHub Secrets — bootstrap konten awal dilewati."
             exit 0
           fi
-          node scripts/import-site-content.mjs --api="https://${APP_DOMAIN}" --bootstrap --wait-health
+          node scripts/import-site-content.mjs --api="https://${CMS_DOMAIN}" --bootstrap --wait-health

@@ -1,0 +1,11 @@
+**/.env
+**/.env.*
+**/*.md
+backend/bin/
+backend/tmp/
+backend/*.exe
+backend/coverage.out
+frontend/node_modules/
+frontend/dist/
+frontend/coverage/
+frontend/*.tsbuildinfo

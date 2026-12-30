@@ -2,15 +2,16 @@
 
 Rebuild website **piposmart.com** (sebelumnya WordPress) oleh tim Bidtech.
 
-| Layer     | Teknologi                                                       |
-|-----------|-----------------------------------------------------------------|
-| Frontend  | Next.js 16 (App Router, TypeScript, Tailwind CSS 4), i18n `id`/`en` |
-| Backend   | Go 1.26, Gin, GORM, bcrypt, JWT (golang-jwt v5)                 |
-| Database  | PostgreSQL 16                                                   |
-| Storage   | RustFS (S3-compatible) via minio-go                            |
-| Infra     | Docker Compose, Traefik (VPS KVM 4), Cloudflare DNS, GHCR       |
+| Layer        | Teknologi                                                       |
+|--------------|-----------------------------------------------------------------|
+| Web Publik   | Next.js 16 (App Router, TypeScript, Tailwind CSS 4)             |
+| CMS Frontend | React 19 + Vite + TypeScript + Tailwind CSS 4 + TanStack Query  |
+| CMS Backend  | Go 1.26, Gin, GORM, bcrypt, JWT cookie HttpOnly (embed SPA)     |
+| Database     | PostgreSQL 16                                                   |
+| Storage      | RustFS (S3-compatible) via minio-go                             |
+| Infra        | Docker Compose, Traefik (VPS KVM 4), Cloudflare DNS, GHCR       |
 
-Domain sementara: **https://web.piposmart.com** (nanti pindah ke `piposmart.com`).
+Domain: **https://piposmart.com** (web publik) & **https://cms.piposmart.com** (CMS marketing).
 
 ---
 
@@ -18,39 +19,44 @@ Domain sementara: **https://web.piposmart.com** (nanti pindah ke `piposmart.com`
 
 ```
 Cloudflare ──► Traefik (VPS KVM 4)
-                 ├── web.piposmart.com/api/*  ──► backend  (Go :8080) ──┬─► postgres (internal)
-                 └── web.piposmart.com/*      ──► frontend (Next :3000)  └─► rustfs   (internal)
+                 ├── cms.piposmart.com/* ──► backend  (Go + Vite SPA :8080) ──┬─► postgres (internal)
+                 └── piposmart.com/*     ──► frontend (Next.js :3000)          └─► rustfs   (internal)
 ```
 
-- Frontend & API **satu domain** → tidak perlu CORS di production, cookie/token aman.
-- Server component Next.js memanggil API lewat jaringan Docker (`API_INTERNAL_URL=http://backend:8080`);
-  kode browser memanggil `/api/...` (same-origin).
+- CMS (`cms.piposmart.com`) menyajikan frontend React + Vite ter-embed sekaligus `/api/*` dari 1 container Go; auth menggunakan cookie `HttpOnly` (`SameSite=Strict`) + verifikasi CSRF `Origin`.
+- Server component Next.js memanggil CMS lewat jaringan Docker (`CMS_INTERNAL_URL=http://backend:8080`);
+  rewrite Next.js hanya meneruskan endpoint publik (`/api/v1/media/*`, komentar, inquiry, view) agar URL media lama tetap berjalan tanpa mengekspos `/api/v1/admin/*`.
 - Bucket RustFS **privat**. File publik disajikan lewat `GET /api/v1/media/<key>` (di-cache Cloudflare).
 - PostgreSQL & RustFS tidak punya port publik.
 
 ## Struktur
 
 ```
-.github/workflows/web-piposmart.yml   CI/CD (test → GHCR → deploy VPS)
-frontend/
-  app/            routes (App Router)  — layout.tsx, page.tsx, artikel/
-  components/     komponen UI
-  i18n/           id.ts (default), en.ts, index.ts (helper & tipe)
-  lib/            api.ts (fetch ke Go API), locale.ts (deteksi bahasa), actions.ts, site.ts
-  assets/         aset yang di-import dari kode
-  public/         file statis dengan URL tetap
-backend/
-  cmd/server/     entrypoint
-  internal/
-    config/       baca env
-    database/     koneksi + AutoMigrate
-    models/       User, Post, Media
-    auth/         bcrypt + JWT
-    middleware/   CORS, RequireAuth, RequireRole
-    handlers/     health, auth, posts, media
-    router/       semua route di bawah /api
-    seed/         buat admin pertama dari env
-    storage/      client RustFS (S3)
+.github/workflows/
+  piposmart-cms.yml  CI/CD CMS (Vite + Go → GHCR → deploy VPS + bootstrap)
+  piposmart-web.yml  CI/CD Web publik (Next.js → GHCR → deploy VPS)
+piposmart-web/
+  app/               routes (App Router) — layout.tsx, (marketing)/
+  components/        komponen UI marketing
+  lib/               api.ts (fetch ke CMS), copy.ts (teks publik ID), site.ts
+  assets/            aset yang di-import dari kode
+  public/            file statis dengan URL tetap
+piposmart-cms/
+  Dockerfile         multi-stage build (Vite → embed ke binary Go)
+  frontend/          React + Vite + Tailwind + TanStack Query (panel CMS)
+  backend/
+    cmd/server/      entrypoint
+    internal/
+      config/        baca env (termasuk CMS_DOMAIN)
+      database/      koneksi + AutoMigrate
+      models/        User, Post, Media, Device, Partner, Plan, Customer, Comment, Inquiry
+      auth/          bcrypt + JWT
+      middleware/    SecurityHeaders, CORS, RequireSameOrigin, RequireAuth (cookie), RequireRole
+      handlers/      health, auth, posts, media, content, devices, comments, inquiries, users
+      webui/         embed dist Vite + SPA fallback
+      router/        semua route /api + fallback SPA
+      seed/          buat admin pertama dari env
+      storage/       client RustFS (S3)
 docker-compose.yml        dev lokal
 docker-compose.prod.yml   production (image dari GHCR + label Traefik)
 ```
@@ -77,15 +83,20 @@ cp .env.example .env
 # 1) Infra: PostgreSQL (5432) + RustFS (S3 :9000, console :9001)
 docker compose up -d postgres rustfs
 
-# 2) Backend — terminal 1
-cd backend
-set -a && source ../.env && set +a
+# 2) CMS Backend — terminal 1
+cd piposmart-cms/backend
+set -a && source ../../.env && set +a
 go run ./cmd/server            # http://localhost:8080/api/health
 
-# 3) Frontend — terminal 2 (default API_INTERNAL_URL/SITE_URL sudah sesuai; tidak perlu env file)
-cd frontend
+# 3) CMS Frontend (Vite) — terminal 2
+cd piposmart-cms/frontend
 npm install
-npm run dev                    # http://localhost:3000  (/api di-proxy ke :8080)
+npm run dev                    # http://localhost:5173  (/api di-proxy ke :8080)
+
+# 4) Web Publik (Next.js) — terminal 3
+cd piposmart-web
+npm install
+npm run dev                    # http://localhost:3000  (endpoint publik di-rewrite ke :8080)
 ```
 
 Admin pertama dibuat otomatis dari `ADMIN_EMAIL` / `ADMIN_PASSWORD` (default dev: `admin@piposmart.local` / `admin12345`).
@@ -113,20 +124,9 @@ curl -s localhost:8080/api/v1/auth/login -H 'Content-Type: application/json' \
 
 ## CI/CD
 
-Workflow `.github/workflows/web-piposmart.yml`:
-
-1. **PR ke `main`** → `go vet` + `go test`, `npm run lint` + `typecheck` (hanya bagian yang berubah).
-2. **Push ke `main`** → build image yang berubah, push ke GHCR
-   (`ghcr.io/<owner>/piposmart-backend|frontend:latest` + `:sha-<commit>`).
-3. **Deploy** → `.env` dibuat dari GitHub Secrets, lalu `docker-compose.prod.yml` + `.env` di-upload ke
-   `/opt/piposmart` di VPS, kemudian `docker compose pull` → `up -d --wait`.
-4. **Bootstrap konten awal** → setelah container sehat, runner menjalankan
-   `node scripts/import-site-content.mjs --api="https://${APP_DOMAIN}" --bootstrap --wait-health`
-   menggunakan `ADMIN_EMAIL` & `ADMIN_PASSWORD`. Pada deploy pertama (saat DB & RustFS masih kosong),
-   seluruh gambar aktif website, 9 artikel promo (3 promo beranda), dan 5 perangkat POS
-   otomatis terimpor. Pada deploy berikutnya, modul yang sudah berisi data dilewati sehingga suntingan
-   admin di production tidak pernah tertimpa.
-5. **Run workflow** manual (workflow_dispatch) → build ulang semua & deploy.
+Workflow dipecah per aplikasi:
+- [`.github/workflows/piposmart-cms.yml`](.github/workflows/piposmart-cms.yml) — memantau `piposmart-cms/**` dan `scripts/import-site-content.mjs`, mem-build image CMS tunggal (Vite ter-embed di Go), deploy ke VPS, lalu menjalankan bootstrap konten awal ke `https://${CMS_DOMAIN}`.
+- [`.github/workflows/piposmart-web.yml`](.github/workflows/piposmart-web.yml) — memantau `piposmart-web/**`, mem-build image Next.js publik, dan deploy `frontend` ke VPS.
 
 > `.env` di VPS **ditimpa setiap deploy**. Jangan edit manual di server — ubah GitHub Secrets lalu re-run.
 
@@ -151,8 +151,8 @@ Nilai secret tidak boleh mengandung tanda kutip tunggal `'`. Gunakan output `ope
 
 ### Konfigurasi non-rahasia (GitHub Variables & `env:` workflow)
 
-- GitHub Variable (Repository atau Environment `production`): `APP_DOMAIN` (default bila belum diset: `piposmart.com`).
-- Di `env:` workflow [`.github/workflows/web-piposmart.yml`](.github/workflows/web-piposmart.yml): `DEPLOY_PATH=/opt/piposmart`, `TRAEFIK_NETWORK=traefik-network`,
+- GitHub Variables (Repository atau Environment `production`): `APP_DOMAIN` (default `piposmart.com`) dan `CMS_DOMAIN` (default `cms.piposmart.com`).
+- Di `env:` workflow `.github/workflows/piposmart-*.yml`: `DEPLOY_PATH=/opt/piposmart`, `TRAEFIK_NETWORK=traefik-network`,
   `TRAEFIK_ENTRYPOINT=websecure`, `TRAEFIK_CERTRESOLVER=letsencrypt` — **samakan dengan setup Traefik
   yang sudah ada di VPS** (`docker network ls`, cek static config Traefik untuk nama entrypoint & certresolver).
 
