@@ -5,12 +5,9 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
-  CheckCircle2,
-  CircleDollarSign,
   Info,
   Lock,
   Receipt,
-  TrendingDown,
   TrendingUp,
   Wallet,
   X,
@@ -44,44 +41,71 @@ import { CHART_COLORS, formatShortDate } from "@/lib/dashboard/report-utils";
 
 type SeriesFilter = "semua" | "penjualan" | "pendapatan" | "pengeluaran";
 
-type TodaySummary = {
-  totalOmset: number;
-  omsetTrend: number;
-  totalIncome: number;
-  incomeTrend: number;
-  totalExpense: number;
-  expenseTrend: number;
-  profitLoss: number;
-  profitLossTrend: number;
-  totalTransaksi: number;
-  transaksiTrend: number;
-  pesananDiambil: number;
-  pesananTrend: number;
-};
+const MONTH_NAMES_LONG = [
+  "Januari",
+  "Februari",
+  "Maret",
+  "April",
+  "Mei",
+  "Juni",
+  "Juli",
+  "Agustus",
+  "September",
+  "Oktober",
+  "November",
+  "Desember",
+];
 
-function parseTodaySummary(raw: Record<string, unknown> | null): TodaySummary {
-  const bag = ((raw?.summary ?? raw ?? {}) as Record<string, unknown>);
-  const totalOmset = pickNumber(bag, ["total_omset", "omset", "penjualan"]);
-  const totalIncome = pickNumber(bag, ["total_income", "pendapatan", "income"]);
-  const totalExpense = pickNumber(bag, ["total_expense", "pengeluaran", "expense"]);
-  const profitLoss =
-    bag.profit_loss !== undefined
-      ? pickNumber(bag, ["profit_loss"])
-      : totalIncome - totalExpense;
-  return {
-    totalOmset,
-    omsetTrend: pickNumber(bag, ["omset_trend"]),
-    totalIncome,
-    incomeTrend: pickNumber(bag, ["income_trend"]),
-    totalExpense,
-    expenseTrend: pickNumber(bag, ["expense_trend"]),
-    profitLoss,
-    profitLossTrend: pickNumber(bag, ["profit_loss_trend"]),
-    totalTransaksi: pickNumber(bag, ["total_transaksi", "jumlah_transaksi"]),
-    transaksiTrend: pickNumber(bag, ["transaksi_trend"]),
-    pesananDiambil: pickNumber(bag, ["pesanan_diambil", "pesanan_selesai"]),
-    pesananTrend: pickNumber(bag, ["pesanan_trend"]),
-  };
+const MONTH_NAMES_SHORT = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "Mei",
+  "Jun",
+  "Jul",
+  "Agu",
+  "Sep",
+  "Okt",
+  "Nov",
+  "Des",
+];
+
+function parseYmd(ymd: string): { y: number; m: number; d: number } | null {
+  const parts = ymd.split("-").map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return null;
+  return { y: parts[0], m: parts[1], d: parts[2] };
+}
+
+function formatPeriodPhrase(preset: DatePreset, startDate: string, endDate: string): string {
+  if (preset === "today") return "Hari Ini";
+  if (preset === "7d") return "7 Hari Ini";
+
+  const s = parseYmd(startDate);
+  const e = parseYmd(endDate);
+  if (!s || !e) return "Periode Ini";
+
+  if (preset === "month") {
+    return `${MONTH_NAMES_LONG[s.m - 1] ?? ""} ${s.y}`.trim();
+  }
+
+  const todayYmd = rangeFromPreset("today").startDate;
+  if (startDate === endDate) {
+    if (startDate === todayYmd) return "Hari Ini";
+    return `${s.d} ${MONTH_NAMES_SHORT[s.m - 1] ?? ""} ${s.y}`;
+  }
+
+  const lastDayOfStartMonth = new Date(s.y, s.m, 0).getDate();
+  if (s.y === e.y && s.m === e.m && s.d === 1 && e.d === lastDayOfStartMonth) {
+    return `${MONTH_NAMES_LONG[s.m - 1] ?? ""} ${s.y}`;
+  }
+  if (s.y === e.y && s.m === e.m) {
+    return `${s.d}–${e.d} ${MONTH_NAMES_SHORT[s.m - 1] ?? ""} ${s.y}`;
+  }
+  if (s.y === e.y) {
+    return `${s.d} ${MONTH_NAMES_SHORT[s.m - 1] ?? ""} – ${e.d} ${MONTH_NAMES_SHORT[e.m - 1] ?? ""} ${e.y}`;
+  }
+  return `${s.d} ${MONTH_NAMES_SHORT[s.m - 1] ?? ""} ${s.y} – ${e.d} ${MONTH_NAMES_SHORT[e.m - 1] ?? ""} ${e.y}`;
 }
 
 function parseRingkasan(raw: Record<string, unknown> | null) {
@@ -148,21 +172,6 @@ function parseRingkasan(raw: Record<string, unknown> | null) {
   };
 }
 
-function TrendBadge({ value, invertGood = false }: { value: number; invertGood?: boolean }) {
-  if (!Number.isFinite(value) || value === 0) return null;
-  const positive = value > 0;
-  const good = invertGood ? !positive : positive;
-  return (
-    <span
-      className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
-        good ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-brand"
-      }`}
-    >
-      {positive ? `+${value.toFixed(1)}%` : `${value.toFixed(1)}%`}
-    </span>
-  );
-}
-
 function InfoTooltip({ text }: { text: string }) {
   return (
     <span className="group/tip relative inline-flex items-center" tabIndex={0}>
@@ -217,37 +226,15 @@ export default function DashboardOverviewClient() {
     "read_profit_loss",
     "read_transaction",
   ]);
+  const hasAccess = canReport || canSummary;
 
-  const [loadingToday, setLoadingToday] = useState(canSummary);
-  const [loadingRingkasan, setLoadingRingkasan] = useState(canReport);
+  const [loadingRingkasan, setLoadingRingkasan] = useState(hasAccess);
   const [error, setError] = useState("");
-  const [todayRaw, setTodayRaw] = useState<Record<string, unknown> | null>(null);
   const [ringkasanRaw, setRingkasanRaw] = useState<Record<string, unknown> | null>(null);
 
-  // Blok 1: Ringkasan Hari Ini (dari Menu Laporan mobile -> /finance/dashboard/summary)
+  // Satu sumber data terpadu mengikuti periode aktif (/finance/ringkasan)
   useEffect(() => {
-    if (!canSummary) return;
-    let alive = true;
-    const today = rangeFromPreset("today");
-    const qs = `start_date=${encodeURIComponent(today.startDate)}&end_date=${encodeURIComponent(today.endDate)}`;
-    dashFetch<Record<string, unknown>>(`finance/dashboard/summary?${qs}`)
-      .then((res) => {
-        if (alive) setTodayRaw(res);
-      })
-      .catch(() => {
-        if (alive) setTodayRaw(null);
-      })
-      .finally(() => {
-        if (alive) setLoadingToday(false);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [canSummary]);
-
-  // Blok 2: Ringkasan Penjualan (dari RingkasanScreen mobile -> /finance/ringkasan)
-  useEffect(() => {
-    if (!canReport) return;
+    if (!hasAccess) return;
     let alive = true;
     const qs = `start_date=${encodeURIComponent(startDate)}&end_date=${encodeURIComponent(endDate)}`;
 
@@ -258,7 +245,7 @@ export default function DashboardOverviewClient() {
         const res = await dashFetch<Record<string, unknown>>(`finance/ringkasan?${qs}`);
         if (alive) setRingkasanRaw(res);
       } catch (err) {
-        if (alive) setError(err instanceof Error ? err.message : "Gagal memuat data penjualan.");
+        if (alive) setError(err instanceof Error ? err.message : "Gagal memuat data ringkasan.");
       } finally {
         if (alive) setLoadingRingkasan(false);
       }
@@ -268,13 +255,18 @@ export default function DashboardOverviewClient() {
     return () => {
       alive = false;
     };
-  }, [startDate, endDate, canReport]);
+  }, [startDate, endDate, hasAccess]);
 
-  const today = useMemo(() => parseTodaySummary(todayRaw), [todayRaw]);
   const ringkasan = useMemo(() => parseRingkasan(ringkasanRaw), [ringkasanRaw]);
+  const periodPhrase = useMemo(
+    () => formatPeriodPhrase(preset, startDate, endDate),
+    [preset, startDate, endDate],
+  );
 
-  const avgOrderToday =
-    today.totalTransaksi > 0 ? today.totalOmset / today.totalTransaksi : 0;
+  const avgOrder =
+    ringkasan.transaksi.total > 0
+      ? ringkasan.keuangan.penjualan / ringkasan.transaksi.total
+      : 0;
 
   const activeSeries = useMemo(() => {
     const all = [
@@ -286,32 +278,22 @@ export default function DashboardOverviewClient() {
     return all.filter((s) => s.key === seriesMode);
   }, [seriesMode]);
 
-  const todayDateLabel = useMemo(
-    () =>
-      new Date().toLocaleDateString("id-ID", {
-        weekday: "long",
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      }),
-    [],
-  );
-
   const totalKonsumen = ringkasan.transaksi.konsumenBaru + ringkasan.transaksi.konsumenLama;
-  const pctLama = totalKonsumen > 0 ? Math.round((ringkasan.transaksi.konsumenLama / totalKonsumen) * 100) : 0;
+  const pctLama =
+    totalKonsumen > 0 ? Math.round((ringkasan.transaksi.konsumenLama / totalKonsumen) * 100) : 0;
   const pctBaru = totalKonsumen > 0 ? 100 - pctLama : 0;
 
   const ringkasanExportPayload = useMemo(
     () => ({
       filename: `piposmart-ringkasan-penjualan-${startDate}_${endDate}`,
-      title: "Ringkasan Penjualan",
+      title: `Ringkasan Penjualan (${periodPhrase})`,
       outletName: activeOutlet?.name,
       periodLabel: `${startDate} s/d ${endDate}`,
       summary: [
-        { label: "Penjualan", value: formatRp(ringkasan.keuangan.penjualan) },
-        { label: "Pengeluaran", value: formatRp(ringkasan.keuangan.totalPengeluaran) },
-        { label: "Pendapatan Bersih", value: formatRp(ringkasan.keuangan.pendapatanBersih) },
-        { label: "Pendapatan Kotor", value: formatRp(ringkasan.keuangan.pendapatanKotor) },
+        { label: `Untung Bersih ${periodPhrase}`, value: formatRp(ringkasan.keuangan.pendapatanBersih) },
+        { label: `Penjualan ${periodPhrase}`, value: formatRp(ringkasan.keuangan.penjualan) },
+        { label: `Uang Masuk ${periodPhrase}`, value: formatRp(ringkasan.keuangan.pendapatanKotor) },
+        { label: `Biaya Keluar ${periodPhrase}`, value: formatRp(ringkasan.keuangan.totalPengeluaran) },
       ],
       headers: ["Kelompok", "Keterangan", "Nilai"],
       rows: [
@@ -341,10 +323,10 @@ export default function DashboardOverviewClient() {
         ["Konsumen", "TR Konsumen Lama", `${formatNumber(ringkasan.transaksi.konsumenLama)} Konsumen`],
       ],
     }),
-    [activeOutlet?.name, endDate, ringkasan, startDate],
+    [activeOutlet?.name, endDate, periodPhrase, ringkasan, startDate],
   );
 
-  if (!canReport && !canSummary) {
+  if (!hasAccess) {
     return (
       <div className="space-y-4">
         <h1 className="font-heading text-xl font-extrabold tracking-tight text-slate-900">Dashboard</h1>
@@ -365,105 +347,83 @@ export default function DashboardOverviewClient() {
 
   return (
     <div className="space-y-6">
-      {/* Header Bersih — Judul + Tanggal Hari Ini */}
-      <MotionSection className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">Dashboard</h1>
-        <span className="text-xs font-semibold text-slate-500">{todayDateLabel}</span>
-      </MotionSection>
-
-      {/* BLOK 1: RINGKASAN HARI INI (Dengan Watermark SVG GPT + Kartu Monokrom Hover) */}
-      {loadingToday ? (
-        <AnalyticsSkeleton cards={4} withChart={false} withTable={false} />
-      ) : (
-        <section aria-label="Ringkasan Hari Ini" className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          {/* Kartu Utama: Untung Bersih Hari Ini + Watermark Laundry GPT SVG */}
-          <MotionCard index={0} className="lg:col-span-5">
-            <div className="dash-card-interactive dash-hero-tint flex h-full flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5">
-              <LaundryWatermark className="dash-watermark pointer-events-none absolute -bottom-4 -right-4 h-36 w-36 select-none text-brand opacity-[0.07]" />
-
-              <div className="relative z-10">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-slate-500">Untung Bersih Hari Ini</span>
-                  <TrendBadge value={today.profitLossTrend} />
-                </div>
-                <div className="mt-2 font-heading text-3xl font-extrabold tracking-tight tabular-nums text-slate-900">
-                  {formatRp(today.profitLoss)}
-                </div>
-              </div>
-
-              <div className="relative z-10 mt-5 grid grid-cols-2 gap-4 border-t border-slate-200/70 pt-4">
-                <div>
-                  <div className="text-xs text-slate-500">Uang Masuk</div>
-                  <div className="mt-1 font-heading text-base font-bold tabular-nums text-emerald-600">
-                    {formatRp(today.totalIncome)}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xs text-slate-500">Biaya Keluar</div>
-                  <div className="mt-1 font-heading text-base font-bold tabular-nums text-brand">
-                    {formatRp(today.totalExpense)}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </MotionCard>
-
-          {/* 4 Kartu Angka Cepat Hari Ini — Monokrom + Ikon Hover Pop + Watermark SVG GPT */}
-          <div className="grid grid-cols-2 gap-3.5 lg:col-span-7">
-            {[
-              {
-                label: "Penjualan Hari Ini",
-                value: formatRp(today.totalOmset),
-                trend: today.omsetTrend,
-                icon: <TrendingUp className="h-4 w-4" strokeWidth={1.9} />,
-                watermark: "sales" as WatermarkVariant,
-              },
-              {
-                label: "Rata-rata Nota",
-                value: formatRp(avgOrderToday),
-                trend: 0,
-                icon: <Wallet className="h-4 w-4" strokeWidth={1.9} />,
-                watermark: "wallet" as WatermarkVariant,
-              },
-              {
-                label: "Total Transaksi",
-                value: formatNumber(today.totalTransaksi),
-                trend: today.transaksiTrend,
-                icon: <Receipt className="h-4 w-4" strokeWidth={1.9} />,
-                watermark: "receipt" as WatermarkVariant,
-              },
-              {
-                label: "Selesai Diambil",
-                value: formatNumber(today.pesananDiambil),
-                trend: today.pesananTrend,
-                icon: <CheckCircle2 className="h-4 w-4" strokeWidth={1.9} />,
-                watermark: "done" as WatermarkVariant,
-              },
-            ].map((card, i) => (
-              <MotionCard key={card.label} index={i + 1}>
-                <div className="dash-card-interactive h-full rounded-2xl border border-slate-200/80 bg-white p-4.5">
-                  <CardWatermark
-                    variant={card.watermark}
-                    className="dash-watermark pointer-events-none absolute -bottom-3 -right-3 h-24 w-24 select-none text-slate-900 opacity-[0.045]"
-                  />
-                  <div className="relative z-10">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="dash-card-icon flex h-8 w-8 items-center justify-center rounded-xl bg-slate-100 text-slate-500">
-                        {card.icon}
-                      </span>
-                      <TrendBadge value={card.trend} />
-                    </div>
-                    <div className="mt-3 text-xs text-slate-500">{card.label}</div>
-                    <div className="mt-0.5 font-heading text-xl font-extrabold tabular-nums text-slate-900">
-                      {card.value}
-                    </div>
-                  </div>
-                </div>
-              </MotionCard>
-            ))}
+      {/* Header Terpadu — Judul + Kontrol Periode + Export */}
+      <MotionSection className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">Dashboard</h1>
+            <button
+              type="button"
+              onClick={() => setShowInfo((v) => !v)}
+              aria-label="Penjelasan angka ringkasan"
+              className="flex h-5.5 w-5.5 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-white text-slate-400 transition hover:border-brand/40 hover:text-brand active:scale-95"
+            >
+              <Info className="h-3 w-3" />
+            </button>
           </div>
-        </section>
-      )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            <SlidingSegmentedControl
+              layoutId="dash-period-pill"
+              variant="brand"
+              options={PERIOD_CHIPS}
+              value={preset === "30d" ? "month" : preset}
+              onChange={(next) => {
+                if (next === "custom") {
+                  setPreset("custom");
+                } else {
+                  const r = rangeFromPreset(next);
+                  setPreset(next);
+                  setStartDate(r.startDate);
+                  setEndDate(r.endDate);
+                }
+              }}
+            />
+
+            {preset === "custom" && (
+              <div className="flex items-center gap-1.5 text-xs">
+                <input
+                  type="date"
+                  aria-label="Tanggal mulai"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-800 outline-none focus:border-brand"
+                />
+                <span className="text-slate-400">–</span>
+                <input
+                  type="date"
+                  aria-label="Tanggal selesai"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-800 outline-none focus:border-brand"
+                />
+              </div>
+            )}
+
+            <ExportMenuButton payload={ringkasanExportPayload} disabled={loadingRingkasan} />
+          </div>
+        </div>
+
+        {/* Penjelasan singkat dengan Accordion animasi */}
+        <MotionAccordion open={showInfo}>
+          <div className="flex items-start justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white px-5 py-3.5 text-xs text-slate-600">
+            <div className="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              <div><strong className="text-slate-900">Untung Bersih:</strong> uang masuk dikurangi total biaya keluar pada periode terpilih.</div>
+              <div><strong className="text-slate-900">Uang Masuk:</strong> pembayaran transaksi ditambah top up deposit.</div>
+              <div><strong className="text-slate-900">Biaya Keluar:</strong> biaya operasional dan pembatalan tercatat.</div>
+              <div><strong className="text-slate-900">Penjualan:</strong> total nilai semua nota pada periode terpilih.</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowInfo(false)}
+              aria-label="Tutup"
+              className="cursor-pointer text-slate-400 transition hover:text-slate-700"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </MotionAccordion>
+      </MotionSection>
 
       {error && (
         <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-800">
@@ -471,192 +431,142 @@ export default function DashboardOverviewClient() {
         </div>
       )}
 
-      {/* BLOK 2: RINGKASAN PENJUALAN (Sliding Pill + Chart + Export Dropdown) */}
-      <MotionSection delay={0.18}>
-        <section className="rounded-2xl border border-slate-200/80 bg-white">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
-            <div className="flex items-center gap-2">
-              <h2 className="font-heading text-base font-bold text-slate-900">Ringkasan Penjualan</h2>
-              <button
-                type="button"
-                onClick={() => setShowInfo((v) => !v)}
-                aria-label="Penjelasan angka ringkasan"
-                className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border border-slate-200 text-slate-400 transition hover:border-brand/40 hover:text-brand active:scale-95"
-              >
-                <Info className="h-3 w-3" />
-              </button>
-            </div>
+      {/* SECTION GABUNGAN: METRIK PERIODE AKTIF + GRAFIK TERBUKA TANPA CONTAINER PEMBUNGKUS */}
+      {loadingRingkasan ? (
+        <AnalyticsSkeleton cards={4} withChart withTable={false} />
+      ) : (
+        <div className="space-y-6">
+          {/* Grid Metrik Terpadu: 1 Hero Card (Untung Bersih) + 3 KPI Cards (tanpa Selesai Diambil) */}
+          <section aria-label={`Ringkasan ${periodPhrase}`} className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            {/* Kartu Utama: Untung Bersih <Periode> */}
+            <MotionCard index={0} className="lg:col-span-5">
+              <div className="dash-card-interactive dash-hero-tint flex h-full flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5">
+                <LaundryWatermark className="dash-watermark pointer-events-none absolute -bottom-4 -right-4 h-36 w-36 select-none text-brand opacity-[0.07]" />
 
-            <div className="flex flex-wrap items-center gap-2">
-              <SlidingSegmentedControl
-                layoutId="dash-period-pill"
-                variant="brand"
-                options={PERIOD_CHIPS}
-                value={preset === "30d" ? "month" : preset}
-                onChange={(next) => {
-                  if (next === "custom") {
-                    setPreset("custom");
-                  } else {
-                    const r = rangeFromPreset(next);
-                    setPreset(next);
-                    setStartDate(r.startDate);
-                    setEndDate(r.endDate);
-                  }
-                }}
-              />
-
-              {preset === "custom" && (
-                <div className="flex items-center gap-1.5 text-xs">
-                  <input
-                    type="date"
-                    aria-label="Tanggal mulai"
-                    value={startDate}
-                    onChange={(e) => setStartDate(e.target.value)}
-                    className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-800 outline-none focus:border-brand focus:bg-white"
-                  />
-                  <span className="text-slate-400">–</span>
-                  <input
-                    type="date"
-                    aria-label="Tanggal selesai"
-                    value={endDate}
-                    onChange={(e) => setEndDate(e.target.value)}
-                    className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-800 outline-none focus:border-brand focus:bg-white"
-                  />
+                <div className="relative z-10">
+                  <span className="text-xs font-semibold text-slate-500">
+                    Untung Bersih {periodPhrase}
+                  </span>
+                  <div
+                    className={`mt-2 font-heading text-3xl font-extrabold tracking-tight tabular-nums ${
+                      ringkasan.keuangan.pendapatanBersih < 0 ? "text-brand" : "text-slate-900"
+                    }`}
+                  >
+                    {formatRp(ringkasan.keuangan.pendapatanBersih)}
+                  </div>
                 </div>
-              )}
 
-              <ExportMenuButton payload={ringkasanExportPayload} disabled={loadingRingkasan} />
-            </div>
-          </div>
-
-          {/* Info singkat dengan Accordion animasi */}
-          <MotionAccordion open={showInfo}>
-            <div className="flex items-start justify-between gap-3 border-b border-slate-100 bg-slate-50/80 px-5 py-3 text-xs text-slate-600">
-              <div className="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                <div><strong className="text-slate-900">Penjualan:</strong> total nilai semua nota pada periode terpilih.</div>
-                <div><strong className="text-slate-900">Pengeluaran:</strong> biaya operasional dan pembatalan tercatat.</div>
-                <div><strong className="text-slate-900">Pendapatan Bersih:</strong> pendapatan kotor dikurangi total pengeluaran.</div>
-                <div><strong className="text-slate-900">Pendapatan Kotor:</strong> pembayaran transaksi ditambah top up deposit.</div>
+                <div className="relative z-10 mt-5 grid grid-cols-2 gap-4 border-t border-slate-200/70 pt-4">
+                  <div>
+                    <div className="text-xs text-slate-500">Uang Masuk</div>
+                    <div className="mt-1 font-heading text-base font-bold tabular-nums text-emerald-600">
+                      {formatRp(ringkasan.keuangan.pendapatanKotor)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-slate-500">Biaya Keluar</div>
+                    <div className="mt-1 font-heading text-base font-bold tabular-nums text-brand">
+                      {formatRp(ringkasan.keuangan.totalPengeluaran)}
+                    </div>
+                  </div>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowInfo(false)}
-                aria-label="Tutup"
-                className="cursor-pointer text-slate-400 transition hover:text-slate-700"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-          </MotionAccordion>
+            </MotionCard>
 
-          {loadingRingkasan ? (
-            <div className="p-5">
-              <div className="h-60 animate-pulse rounded-xl bg-slate-100" />
-            </div>
-          ) : (
-            <>
-              {/* 4 Card Ringkasan Penjualan (selaras dengan RingkasanMetricGridWidget mobile) */}
-              <div className="grid grid-cols-2 gap-3 border-b border-slate-100 p-5 lg:grid-cols-4">
-                {[
-                  {
-                    label: "Penjualan",
-                    value: formatRp(ringkasan.keuangan.penjualan),
-                    valueCls: "text-slate-900",
-                    icon: <TrendingUp className="h-3.5 w-3.5" strokeWidth={1.9} />,
-                    watermark: "sales" as WatermarkVariant,
-                  },
-                  {
-                    label: "Pengeluaran",
-                    value: formatRp(ringkasan.keuangan.totalPengeluaran),
-                    valueCls: "text-brand",
-                    icon: <TrendingDown className="h-3.5 w-3.5" strokeWidth={1.9} />,
-                    watermark: "receipt" as WatermarkVariant,
-                  },
-                  {
-                    label: "Pendapatan Bersih",
-                    value: formatRp(ringkasan.keuangan.pendapatanBersih),
-                    valueCls:
-                      ringkasan.keuangan.pendapatanBersih >= 0 ? "text-emerald-600" : "text-brand",
-                    icon: <CircleDollarSign className="h-3.5 w-3.5" strokeWidth={1.9} />,
-                    watermark: "done" as WatermarkVariant,
-                  },
-                  {
-                    label: "Pendapatan Kotor",
-                    value: formatRp(ringkasan.keuangan.pendapatanKotor),
-                    valueCls: "text-blue-600",
-                    icon: <Wallet className="h-3.5 w-3.5" strokeWidth={1.9} />,
-                    watermark: "wallet" as WatermarkVariant,
-                  },
-                ].map((item, idx) => (
-                  <MotionCard key={item.label} index={idx}>
-                    <div className="dash-card-interactive h-full rounded-xl border border-slate-200/80 bg-slate-50/55 p-3.5 hover:bg-white">
-                      <CardWatermark
-                        variant={item.watermark}
-                        className="dash-watermark pointer-events-none absolute -bottom-2.5 -right-2.5 h-16 w-16 select-none text-slate-900 opacity-[0.04]"
-                      />
-                      <div className="relative z-10">
-                        <div className="flex items-center gap-2">
-                          <span className="dash-card-icon flex h-6.5 w-6.5 shrink-0 items-center justify-center rounded-lg bg-white text-slate-500 shadow-2xs">
-                            {item.icon}
-                          </span>
-                          <span className="truncate text-xs font-medium text-slate-500">
-                            {item.label}
-                          </span>
-                        </div>
-                        <div
-                          className={`mt-2.5 font-heading text-lg font-extrabold tracking-tight tabular-nums ${item.valueCls}`}
-                        >
-                          {item.value}
-                        </div>
+            {/* 3 Kartu KPI Periode Aktif — Penjualan (lebar penuh) + Rata-rata Nota & Total Transaksi */}
+            <div className="grid grid-cols-2 gap-3.5 lg:col-span-7">
+              {[
+                {
+                  label: `Penjualan ${periodPhrase}`,
+                  value: formatRp(ringkasan.keuangan.penjualan),
+                  icon: <TrendingUp className="h-4 w-4" strokeWidth={1.9} />,
+                  watermark: "sales" as WatermarkVariant,
+                  spanCls: "col-span-2",
+                  valueCls: "text-2xl",
+                },
+                {
+                  label: `Rata-rata Nota ${periodPhrase}`,
+                  value: formatRp(avgOrder),
+                  icon: <Wallet className="h-4 w-4" strokeWidth={1.9} />,
+                  watermark: "wallet" as WatermarkVariant,
+                  spanCls: "col-span-1",
+                  valueCls: "text-xl",
+                },
+                {
+                  label: `Total Transaksi ${periodPhrase}`,
+                  value: formatNumber(ringkasan.transaksi.total),
+                  icon: <Receipt className="h-4 w-4" strokeWidth={1.9} />,
+                  watermark: "receipt" as WatermarkVariant,
+                  spanCls: "col-span-1",
+                  valueCls: "text-xl",
+                },
+              ].map((card, i) => (
+                <MotionCard key={card.watermark} index={i + 1} className={card.spanCls}>
+                  <div className="dash-card-interactive h-full rounded-2xl border border-slate-200/80 bg-white p-4.5">
+                    <CardWatermark
+                      variant={card.watermark}
+                      className="dash-watermark pointer-events-none absolute -bottom-3 -right-3 h-24 w-24 select-none text-slate-900 opacity-[0.045]"
+                    />
+                    <div className="relative z-10">
+                      <span className="dash-card-icon flex h-8 w-8 items-center justify-center rounded-xl bg-slate-100 text-slate-500">
+                        {card.icon}
+                      </span>
+                      <div className="mt-3 text-xs text-slate-500">{card.label}</div>
+                      <div className={`mt-0.5 font-heading font-extrabold tabular-nums text-slate-900 ${card.valueCls}`}>
+                        {card.value}
                       </div>
                     </div>
-                  </MotionCard>
-                ))}
-              </div>
-
-              {/* 1 Grafik Utama */}
-              <div className="p-5">
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
-                    <span className="inline-flex items-center gap-1.5 font-medium text-slate-600">
-                      <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: CHART_COLORS.penjualan }} />
-                      Penjualan
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 font-medium text-slate-600">
-                      <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: CHART_COLORS.pendapatan }} />
-                      Uang Masuk
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 font-medium text-slate-600">
-                      <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: CHART_COLORS.pengeluaran }} />
-                      Biaya
-                    </span>
                   </div>
+                </MotionCard>
+              ))}
+            </div>
+          </section>
 
-                  <SlidingSegmentedControl
-                    layoutId="dash-series-pill"
-                    variant="white"
-                    options={SERIES_CHIPS}
-                    value={seriesMode}
-                    onChange={setSeriesMode}
-                  />
-                </div>
-
-                <AnalyticsAreaChart
-                  data={ringkasan.chart}
-                  xKey="label"
-                  series={activeSeries}
-                  height={240}
-                  emptyText="Belum ada data penjualan pada periode ini."
-                />
+          {/* Grafik Penjualan Terbuka (Tanpa Container Kotak Pembungkus) */}
+          <MotionSection delay={0.14} className="space-y-3 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+                <h2 className="font-heading text-sm font-bold text-slate-900">
+                  Grafik Penjualan {periodPhrase}
+                </h2>
+                <span className="hidden h-3.5 w-px bg-slate-200 sm:inline-block" aria-hidden="true" />
+                <span className="inline-flex items-center gap-1.5 font-medium text-slate-600">
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: CHART_COLORS.penjualan }} />
+                  Penjualan
+                </span>
+                <span className="inline-flex items-center gap-1.5 font-medium text-slate-600">
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: CHART_COLORS.pendapatan }} />
+                  Uang Masuk
+                </span>
+                <span className="inline-flex items-center gap-1.5 font-medium text-slate-600">
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: CHART_COLORS.pengeluaran }} />
+                  Biaya
+                </span>
               </div>
-            </>
-          )}
-        </section>
-      </MotionSection>
 
-      {/* BLOK 3: KARTU TERPISAH — RINCIAN KEUANGAN & TRANSAKSI (2 KOLOM LEGA) */}
+              <SlidingSegmentedControl
+                layoutId="dash-series-pill"
+                variant="white"
+                options={SERIES_CHIPS}
+                value={seriesMode}
+                onChange={setSeriesMode}
+              />
+            </div>
+
+            <AnalyticsAreaChart
+              data={ringkasan.chart}
+              xKey="label"
+              series={activeSeries}
+              height={250}
+              emptyText={`Belum ada data penjualan pada periode ${periodPhrase}.`}
+            />
+          </MotionSection>
+        </div>
+      )}
+
+      {/* SECTION BAWAH: RINCIAN KEUANGAN & TRANSAKSI (2 KOLOM LEGA) */}
       {!loadingRingkasan && (
-        <MotionSection delay={0.24}>
+        <MotionSection delay={0.2}>
           <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5">
               <SlidingSegmentedControl
