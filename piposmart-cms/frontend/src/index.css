@@ -1,0 +1,78 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f8f9fb;
+  --foreground: #1f2937;
+  --brand: #e51418;
+  --brand-dark: #9f0000;
+  --brand-purple: #694c82;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-brand: var(--brand);
+  --color-brand-dark: var(--brand-dark);
+  --color-brand-purple: var(--brand-purple);
+  --font-sans: "Roboto", system-ui, -apple-system, sans-serif;
+  --font-heading: "Poppins", system-ui, -apple-system, sans-serif;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+}
+
+/* Tipografi konten artikel dari editor TipTap */
+.tiptap-content h2 {
+  margin-top: 1.5rem;
+  margin-bottom: 0.5rem;
+  font-family: var(--font-heading);
+  font-size: 1.4rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #111827;
+}
+.tiptap-content h3 {
+  margin-top: 1.25rem;
+  margin-bottom: 0.4rem;
+  font-family: var(--font-heading);
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #111827;
+}
+.tiptap-content p {
+  margin-top: 0.65rem;
+  margin-bottom: 0.65rem;
+}
+.tiptap-content ul {
+  margin: 0.75rem 0;
+  list-style-type: disc;
+  padding-left: 1.4rem;
+}
+.tiptap-content ol {
+  margin: 0.75rem 0;
+  list-style-type: decimal;
+  padding-left: 1.4rem;
+}
+.tiptap-content li {
+  margin: 0.25rem 0;
+}
+.tiptap-content blockquote {
+  margin: 1rem 0;
+  border-left: 3px solid var(--brand);
+  padding-left: 1rem;
+  color: #4b5563;
+  font-style: italic;
+}
+.tiptap-content a {
+  color: var(--brand);
+  text-decoration: underline;
+}
+.tiptap-content img {
+  margin: 1rem 0;
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.75rem;
+}
