@@ -1,28 +1,35 @@
 # ============================================================================
-# Piposmart CI/CD
+# Piposmart CMS CI/CD (Go backend + embedded React/Vite SPA)
 #
-#   PR to main        -> lint/test only
-#   push to main      -> lint/test -> build & push changed images to GHCR
+#   PR to main        -> lint/typecheck/build Vite + go vet/go test
+#   push to main      -> test -> build & push piposmart-backend image to GHCR
 #                        -> upload docker-compose.prod.yml + generated .env to VPS
-#                        -> docker compose pull && up -d --wait
+#                        -> docker compose pull & up -d --wait
 #                        -> bootstrap initial media, articles & devices (when empty)
-#   workflow_dispatch -> rebuild both images and redeploy
-#
-# Only the part that changed is rebuilt (backend/ or frontend/).
 # ============================================================================
-name: web-piposmart
+name: piposmart-cms
 
 on:
   push:
     branches: [main]
+    paths:
+      - "piposmart-cms/**"
+      - "docker-compose.prod.yml"
+      - "scripts/import-site-content.mjs"
+      - ".github/workflows/piposmart-cms.yml"
     paths-ignore:
       - "**.md"
   pull_request:
     branches: [main]
+    paths:
+      - "piposmart-cms/**"
+      - "docker-compose.prod.yml"
+      - "scripts/import-site-content.mjs"
+      - ".github/workflows/piposmart-cms.yml"
   workflow_dispatch:
 
 concurrency:
-  group: web-piposmart-${{ github.ref }}
+  group: piposmart-cms-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -31,84 +38,55 @@ permissions:
 env:
   REGISTRY: ghcr.io
   DEPLOY_PATH: /opt/piposmart
-  # Must match the existing Traefik setup on the KVM 4 VPS
   TRAEFIK_NETWORK: traefik-network
   TRAEFIK_ENTRYPOINT: websecure
   TRAEFIK_CERTRESOLVER: letsencrypt
 
 jobs:
-  changes:
-    runs-on: ubuntu-latest
-    permissions:
-      pull-requests: read
-    outputs:
-      backend: ${{ steps.filter.outputs.backend == 'true' || github.event_name == 'workflow_dispatch' }}
-      frontend: ${{ steps.filter.outputs.frontend == 'true' || github.event_name == 'workflow_dispatch' }}
-      infra: ${{ steps.filter.outputs.infra == 'true' || github.event_name == 'workflow_dispatch' }}
-      image_prefix: ${{ steps.prefix.outputs.value }}
-    steps:
-      - uses: actions/checkout@v4
-      - id: filter
-        uses: dorny/paths-filter@v3
-        with:
-          filters: |
-            backend:
-              - 'backend/**'
-            frontend:
-              - 'frontend/**'
-            infra:
-              - 'docker-compose.prod.yml'
-              - '.github/workflows/web-piposmart.yml'
-              - 'scripts/import-site-content.mjs'
-      - id: prefix
-        # GHCR image names must be lowercase
-        run: echo "value=${REGISTRY}/${GITHUB_REPOSITORY_OWNER,,}/piposmart" >> "$GITHUB_OUTPUT"
-
-  # ---------------------------------------------------------------- checks --
-  backend-ci:
-    needs: changes
-    if: needs.changes.outputs.backend == 'true'
+  cms-frontend-ci:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: backend
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.sum
-      - run: go vet ./...
-      - run: go test ./...
-
-  frontend-ci:
-    needs: changes
-    if: needs.changes.outputs.frontend == 'true'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
+        working-directory: piposmart-cms/frontend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: piposmart-cms/frontend/package-lock.json
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      - run: npm run build
 
-  # ----------------------------------------------------------------- build --
-  build-backend:
-    needs: [changes, backend-ci]
-    if: github.event_name != 'pull_request' && needs.changes.outputs.backend == 'true'
+  cms-backend-ci:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: piposmart-cms/backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: piposmart-cms/backend/go.mod
+          cache-dependency-path: piposmart-cms/backend/go.sum
+      - run: go vet ./...
+      - run: go test ./...
+
+  build-cms:
+    needs: [cms-frontend-ci, cms-backend-ci]
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+    outputs:
+      image_prefix: ${{ steps.prefix.outputs.value }}
     steps:
       - uses: actions/checkout@v4
+      - id: prefix
+        run: echo "value=${REGISTRY}/${GITHUB_REPOSITORY_OWNER,,}/piposmart" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -117,60 +95,29 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@v6
         with:
-          context: backend
+          context: piposmart-cms
+          file: piposmart-cms/Dockerfile
+          build-args: |
+            VITE_PUBLIC_SITE_URL=https://${{ vars.APP_DOMAIN || 'piposmart.com' }}
           push: true
           tags: |
-            ${{ needs.changes.outputs.image_prefix }}-backend:latest
-            ${{ needs.changes.outputs.image_prefix }}-backend:sha-${{ github.sha }}
+            ${{ steps.prefix.outputs.value }}-backend:latest
+            ${{ steps.prefix.outputs.value }}-backend:sha-${{ github.sha }}
           labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-          cache-from: type=gha,scope=backend
-          cache-to: type=gha,mode=max,scope=backend
+          cache-from: type=gha,scope=cms
+          cache-to: type=gha,mode=max,scope=cms
 
-  build-frontend:
-    needs: [changes, frontend-ci]
-    if: github.event_name != 'pull_request' && needs.changes.outputs.frontend == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v6
-        with:
-          context: frontend
-          push: true
-          tags: |
-            ${{ needs.changes.outputs.image_prefix }}-frontend:latest
-            ${{ needs.changes.outputs.image_prefix }}-frontend:sha-${{ github.sha }}
-          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-          cache-from: type=gha,scope=frontend
-          cache-to: type=gha,mode=max,scope=frontend
-
-  # ---------------------------------------------------------------- deploy --
-  deploy:
-    needs: [changes, build-backend, build-frontend]
-    # Run when something deployable changed and no build failed (skipped builds are fine).
-    if: >-
-      always() &&
-      github.event_name != 'pull_request' &&
-      github.ref == 'refs/heads/main' &&
-      !contains(needs.*.result, 'failure') &&
-      !contains(needs.*.result, 'cancelled') &&
-      (needs.changes.outputs.backend == 'true' ||
-       needs.changes.outputs.frontend == 'true' ||
-       needs.changes.outputs.infra == 'true')
+  deploy-cms:
+    needs: [build-cms]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
       name: production
-      url: https://${{ vars.APP_DOMAIN || 'piposmart.com' }}
+      url: https://${{ vars.CMS_DOMAIN || 'cms.piposmart.com' }}
     env:
       APP_DOMAIN: ${{ vars.APP_DOMAIN || 'piposmart.com' }}
+      CMS_DOMAIN: ${{ vars.CMS_DOMAIN || 'cms.piposmart.com' }}
+      PIPO_API_URL: ${{ vars.PIPO_API_URL || 'https://api.piposmart.com' }}
     permissions:
       contents: read
       packages: read
@@ -179,7 +126,7 @@ jobs:
 
       - name: Generate .env from secrets
         env:
-          IMAGE_PREFIX: ${{ needs.changes.outputs.image_prefix }}
+          IMAGE_PREFIX: ${{ needs.build-cms.outputs.image_prefix }}
           POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
           POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
           POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
@@ -195,16 +142,15 @@ jobs:
           done
           [ ${#JWT_SECRET} -ge 32 ] || { echo "::error::JWT_SECRET must be at least 32 characters"; exit 1; }
 
-          # Values are single-quoted so Compose does not interpolate '$' inside secrets.
           put() {
             case "$2" in *"'"*) echo "::error::$1 must not contain a single quote"; exit 1;; esac
             printf "%s='%s'\n" "$1" "$2" >> .env
           }
-          # appleboy/scp-action runs inside a Docker container with a different UID,
-          # so .env must be readable on the ephemeral runner; VPS locks it down with chmod 600.
           umask 022
           : > .env
           put APP_DOMAIN           "$APP_DOMAIN"
+          put CMS_DOMAIN           "$CMS_DOMAIN"
+          put PIPO_API_URL         "$PIPO_API_URL"
           put TRAEFIK_NETWORK      "$TRAEFIK_NETWORK"
           put TRAEFIK_ENTRYPOINT   "$TRAEFIK_ENTRYPOINT"
           put TRAEFIK_CERTRESOLVER "$TRAEFIK_CERTRESOLVER"
@@ -234,7 +180,7 @@ jobs:
           target: ${{ env.DEPLOY_PATH }}
           overwrite: true
 
-      - name: Pull images & restart stack
+      - name: Pull CMS image & restart stack
         uses: appleboy/ssh-action@v1.2.0
         env:
           GHCR_USER: ${{ github.actor }}
@@ -260,10 +206,9 @@ jobs:
             trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
 
             COMPOSE="docker compose -f docker-compose.prod.yml"
-            $COMPOSE pull --quiet backend frontend rustfs postgres
-            # One-shot: make RustFS volumes writable for UID 10001 (idempotent)
+            $COMPOSE pull --quiet backend rustfs postgres
             $COMPOSE --profile init run --rm rustfs-init
-            $COMPOSE up -d --remove-orphans --wait --wait-timeout 300
+            $COMPOSE up -d --remove-orphans --wait --wait-timeout 300 postgres rustfs backend
             $COMPOSE ps
             docker image prune -f
 
@@ -274,7 +219,7 @@ jobs:
 
       - name: Bootstrap initial media, articles & devices
         env:
-          APP_DOMAIN: ${{ env.APP_DOMAIN }}
+          CMS_DOMAIN: ${{ env.CMS_DOMAIN }}
           ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
         run: |
@@ -283,4 +228,4 @@ jobs:
             echo "::notice::ADMIN_EMAIL atau ADMIN_PASSWORD belum diset di GitHub Secrets — bootstrap konten awal dilewati."
             exit 0
           fi
-          node scripts/import-site-content.mjs --api="https://${APP_DOMAIN}" --bootstrap --wait-health
+          node scripts/import-site-content.mjs --api="https://${CMS_DOMAIN}" --bootstrap --wait-health

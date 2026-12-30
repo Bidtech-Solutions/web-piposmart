@@ -6,7 +6,8 @@
 #   docker compose up -d postgres rustfs   # infra only
 #
 # Hot-reload dev loop: run infra only (above), then `go run ./cmd/server` in
-# backend/ and `npm run dev` in frontend/ on the host.
+# piposmart-cms/backend/, `npm run dev` in piposmart-cms/frontend/ (:5173),
+# and `npm run dev` in piposmart-web/ (:3000) on the host.
 # ============================================================================
 name: piposmart-dev
 
@@ -61,7 +62,10 @@ services:
       - rustfs_logs:/logs
 
   backend:
-    build: ./backend
+    build:
+      context: ./piposmart-cms
+      args:
+        VITE_PUBLIC_SITE_URL: http://localhost:3000
     container_name: piposmart-dev-backend
     depends_on:
       postgres:
@@ -71,6 +75,7 @@ services:
     environment:
       APP_ENV: development
       PORT: 8080
+      CMS_DOMAIN: localhost:8080
       DB_HOST: postgres
       DB_PORT: 5432
       DB_USER: ${POSTGRES_USER:-piposmart}
@@ -78,7 +83,7 @@ services:
       DB_NAME: ${POSTGRES_DB:-piposmart}
       JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-please-123456}
       JWT_TTL: ${JWT_TTL:-24h}
-      CORS_ORIGINS: http://localhost:3000
+      CORS_ORIGINS: http://localhost:5173,http://localhost:8080,http://localhost:3000
       S3_ENDPOINT: rustfs:9000
       S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-rustfsadmin}
       S3_SECRET_KEY: ${RUSTFS_SECRET_KEY:-rustfsadmin}
@@ -90,18 +95,27 @@ services:
 
   frontend:
     build:
-      context: ./frontend
+      context: ./piposmart-web
       args:
-        # next.config.ts rewrites (/api/* -> backend) are baked in at build time,
-        # so the in-network backend URL must be passed here, not only at runtime.
-        API_INTERNAL_URL: http://backend:8080
+        # next.config.ts public CMS rewrites are baked in at build time.
+        CMS_INTERNAL_URL: http://backend:8080
         SITE_URL: http://localhost:3000
     container_name: piposmart-dev-frontend
     depends_on:
       - backend
     environment:
+      CMS_INTERNAL_URL: http://backend:8080
       API_INTERNAL_URL: http://backend:8080
       SITE_URL: http://localhost:3000
+      PIPO_API_URL: ${PIPO_API_URL:-http://host.docker.internal:8081}
+      PIPO_KEY_DIR: /data/keys
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      APPLE_CLIENT_ID: ${APPLE_CLIENT_ID:-}
+      APPLE_REDIRECT_URI: ${APPLE_REDIRECT_URI:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - web_keys:/data/keys
     ports:
       - "127.0.0.1:3000:3000"
 
@@ -109,3 +123,4 @@ volumes:
   pg_data:
   rustfs_data:
   rustfs_logs:
+  web_keys:

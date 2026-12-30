@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 /**
  * Script idempoten untuk mengimpor:
- * 1. Gambar-gambar yang tampil di website (frontend/assets/images) ke Galeri Media RustFS.
- * 2. 9 artikel promo bawaan dari frontend/lib/articles.ts ke tabel posts PostgreSQL.
+ * 1. Gambar-gambar yang tampil di website (piposmart-web/assets/images) ke Galeri Media RustFS.
+ * 2. 9 artikel promo bawaan dari piposmart-web/lib/articles.ts ke tabel posts PostgreSQL.
  * 3. 5 perangkat kasir bawaan ke tabel devices PostgreSQL.
  *
  * Cara pakai:
  *   node scripts/import-site-content.mjs                       # default: http://localhost:8080, 125 gambar aktif
- *   node scripts/import-site-content.mjs --all                 # impor seluruh gambar di frontend/assets/images
+ *   node scripts/import-site-content.mjs --all                 # impor seluruh gambar di piposmart-web/assets/images
  *   node scripts/import-site-content.mjs --bootstrap           # hanya isi modul yang masih kosong (aman untuk CI/CD)
  *   node scripts/import-site-content.mjs --wait-health         # tunggu GET /api/health siap (maks. 60 detik)
  *   node scripts/import-site-content.mjs --dry-run             # simulasi tanpa menulis data
- *   node scripts/import-site-content.mjs --api=https://web.piposmart.com
+ *   node scripts/import-site-content.mjs --api=https://cms.piposmart.com
  *
  * Kredensial dibaca dari env ADMIN_EMAIL & ADMIN_PASSWORD (atau file .env di root repo).
  */
@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
-const FRONTEND_DIR = path.join(ROOT, "frontend");
+const FRONTEND_DIR = path.join(ROOT, "piposmart-web");
 const IMAGES_DIR = path.join(FRONTEND_DIR, "assets", "images");
 
 const ALLOWED_EXTS = new Set([".webp", ".png", ".jpg", ".jpeg", ".gif", ".svg"]);
@@ -35,7 +35,7 @@ const MIME_BY_EXT = {
   ".svg": "image/svg+xml",
 };
 
-// 9 artikel promo bawaan (sama dengan frontend/lib/articles.ts)
+// 9 artikel promo bawaan (sama dengan piposmart-web/lib/articles.ts)
 const LEGACY_ARTICLES = [
   {
     slug: "basic-1-year-deal",
@@ -454,12 +454,62 @@ async function apiJson(url, opts = {}) {
   return data;
 }
 
-async function fetchAllMedia(apiBase, token) {
+function extractSessionCookie(res) {
+  const rawList =
+    typeof res.headers.getSetCookie === "function"
+      ? res.headers.getSetCookie()
+      : [res.headers.get("set-cookie")].filter(Boolean);
+  for (const raw of rawList) {
+    const pair = String(raw).split(";")[0]?.trim();
+    if (pair && pair.includes("=")) {
+      return pair;
+    }
+  }
+  return "";
+}
+
+function authHeaders(session, extra = {}) {
+  return {
+    Cookie: session.cookie,
+    Origin: session.origin,
+    ...extra,
+  };
+}
+
+async function loginCms(apiBase, email, password) {
+  const origin = new URL(apiBase).origin;
+  const url = `${apiBase}/api/v1/auth/login`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: origin,
+    },
+    body: JSON.stringify({ email, password }),
+  });
+  const text = await res.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = { raw: text };
+  }
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status} ${url}: ${data?.error || text || res.statusText}`);
+  }
+  const cookie = extractSessionCookie(res);
+  if (!cookie) {
+    throw new Error("Login berhasil tetapi server tidak mengirim cookie sesi.");
+  }
+  return { cookie, origin };
+}
+
+async function fetchAllMedia(apiBase, session) {
   const map = new Map();
   let page = 1;
   while (true) {
     const res = await apiJson(`${apiBase}/api/v1/admin/media?page=${page}&limit=100`, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: authHeaders(session),
     });
     for (const item of res.data || []) {
       map.set(item.file_name, item);
@@ -470,12 +520,12 @@ async function fetchAllMedia(apiBase, token) {
   return map;
 }
 
-async function fetchAllPostsBySlug(apiBase, token, locale) {
+async function fetchAllPostsBySlug(apiBase, session, locale) {
   const bySlug = new Map();
   let page = 1;
   while (true) {
     const res = await apiJson(`${apiBase}/api/v1/admin/posts?locale=${locale}&page=${page}&limit=100`, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: authHeaders(session),
     });
     for (const post of res.data || []) {
       bySlug.set(post.slug, post);
@@ -486,13 +536,13 @@ async function fetchAllPostsBySlug(apiBase, token, locale) {
   return bySlug;
 }
 
-async function fetchExistingDevices(apiBase, token) {
+async function fetchExistingDevices(apiBase, session) {
   return apiJson(`${apiBase}/api/v1/admin/devices`, {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: authHeaders(session),
   });
 }
 
-async function uploadMediaFile(apiBase, token, relPath, mediaFileName) {
+async function uploadMediaFile(apiBase, session, relPath, mediaFileName) {
   const fullPath = path.join(IMAGES_DIR, relPath);
   const ext = path.extname(fullPath).toLowerCase();
   const mime = MIME_BY_EXT[ext] || "application/octet-stream";
@@ -503,16 +553,16 @@ async function uploadMediaFile(apiBase, token, relPath, mediaFileName) {
 
   return apiJson(`${apiBase}/api/v1/admin/media`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
+    headers: authHeaders(session),
     body: form,
   });
 }
 
-async function uploadMediaFileWithRetry(apiBase, token, relPath, mediaFileName, maxAttempts = 3) {
+async function uploadMediaFileWithRetry(apiBase, session, relPath, mediaFileName, maxAttempts = 3) {
   let lastErr;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
-      return await uploadMediaFile(apiBase, token, relPath, mediaFileName);
+      return await uploadMediaFile(apiBase, session, relPath, mediaFileName);
     } catch (err) {
       lastErr = err;
       if (attempt < maxAttempts) {
@@ -583,14 +633,10 @@ async function main() {
     }
   }
 
-  console.log("\n1. Login ke backend admin...");
-  let loginRes;
+  console.log("\n1. Login ke backend CMS (cookie HttpOnly)...");
+  let session;
   try {
-    loginRes = await apiJson(`${apiBase}/api/v1/auth/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password }),
-    });
+    session = await loginCms(apiBase, email, password);
   } catch (err) {
     if (bootstrap && String(err?.message || "").includes("HTTP 401")) {
       console.warn(
@@ -600,10 +646,9 @@ async function main() {
     }
     throw err;
   }
-  const token = loginRes.token;
 
   console.log("2. Memeriksa Galeri Media yang sudah ada...");
-  const existingMedia = await fetchAllMedia(apiBase, token);
+  const existingMedia = await fetchAllMedia(apiBase, session);
   const mediaUrlByName = new Map();
   for (const [name, item] of existingMedia.entries()) {
     mediaUrlByName.set(name, item.url);
@@ -630,7 +675,7 @@ async function main() {
     for (let i = 0; i < toUpload.length; i += CONCURRENCY) {
       const batch = toUpload.slice(i, i + CONCURRENCY);
       const results = await Promise.all(
-        batch.map(({ relPath, mediaName }) => uploadMediaFileWithRetry(apiBase, token, relPath, mediaName)),
+        batch.map(({ relPath, mediaName }) => uploadMediaFileWithRetry(apiBase, session, relPath, mediaName)),
       );
       for (const item of results) {
         mediaUrlByName.set(item.file_name, item.url);
@@ -648,23 +693,20 @@ async function main() {
   let skippedPosts = 0;
 
   const postsProbe = await apiJson(`${apiBase}/api/v1/admin/posts?page=1&limit=1`, {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: authHeaders(session),
   });
   if (bootstrap && (postsProbe.total || 0) > 0) {
     skippedPosts = LEGACY_ARTICLES.length;
     console.log(`   -> Mode bootstrap: Artikel sudah terisi (${postsProbe.total} artikel), dilewati.`);
   } else {
-    const existingBySlug = await fetchAllPostsBySlug(apiBase, token, "id");
+    const existingBySlug = await fetchAllPostsBySlug(apiBase, session, "id");
     for (const article of LEGACY_ARTICLES) {
       const existing = existingBySlug.get(article.slug);
       if (existing) {
         if (article.featuredPromo && !existing.featured_promo) {
           await apiJson(`${apiBase}/api/v1/admin/posts/${existing.id}`, {
             method: "PUT",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${token}`,
-            },
+            headers: authHeaders(session, { "Content-Type": "application/json" }),
             body: JSON.stringify({
               slug: existing.slug,
               locale: existing.locale,
@@ -691,10 +733,7 @@ async function main() {
       }
       await apiJson(`${apiBase}/api/v1/admin/posts`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
+        headers: authHeaders(session, { "Content-Type": "application/json" }),
         body: JSON.stringify({
           slug: article.slug,
           locale: "id",
@@ -715,7 +754,7 @@ async function main() {
   }
 
   console.log("\n4. Memeriksa Daftar Perangkat di PostgreSQL...");
-  const devicesRes = await fetchExistingDevices(apiBase, token);
+  const devicesRes = await fetchExistingDevices(apiBase, session);
   const existingDevices = devicesRes.data || [];
   const totalDevices = devicesRes.total ?? existingDevices.length;
   let createdDevices = 0;
@@ -734,10 +773,7 @@ async function main() {
       const imageUrl = mediaUrlByName.get(dev.mediaName) || "";
       await apiJson(`${apiBase}/api/v1/admin/devices`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
+        headers: authHeaders(session, { "Content-Type": "application/json" }),
         body: JSON.stringify({
           name: dev.name,
           category: dev.category,
