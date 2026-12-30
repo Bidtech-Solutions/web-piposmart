@@ -348,7 +348,9 @@ body {
   .pipo-drum-rotor,
   .pipo-load-spin,
   .pipo-bob,
-  .pipo-bob-alt {
+  .pipo-bob-alt,
+  .pipo-float-machine,
+  .pipo-float-shadow {
     animation: none !important;
   }
 }
@@ -396,4 +398,24 @@ body {
 
 .pipo-bob-alt {
   animation: pipo-bob-alt 5.2s ease-in-out infinite;
+}
+
+@keyframes pipo-shadow-pulse {
+  0%,
+  100% {
+    transform: translateX(-50%) scale(1);
+    opacity: 0.36;
+  }
+  50% {
+    transform: translateX(-50%) scale(0.92);
+    opacity: 0.24;
+  }
+}
+
+.pipo-float-machine {
+  animation: pipo-bob 4.2s ease-in-out infinite;
+}
+
+.pipo-float-shadow {
+  animation: pipo-shadow-pulse 4.2s ease-in-out infinite;
 }
