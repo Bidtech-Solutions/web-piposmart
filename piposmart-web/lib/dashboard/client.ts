@@ -82,7 +82,7 @@ export function formatDateTimeID(iso?: string | null): string {
   });
 }
 
-export type DatePreset = "today" | "7d" | "30d" | "month" | "custom";
+export type DatePreset = "today" | "week" | "7d" | "30d" | "month" | "year" | "custom";
 
 export function toYmd(d: Date): string {
   const y = d.getFullYear();
@@ -95,6 +95,14 @@ export function rangeFromPreset(preset: DatePreset): { startDate: string; endDat
   const now = new Date();
   const endDate = toYmd(now);
   if (preset === "today") return { startDate: endDate, endDate };
+  if (preset === "week") {
+    // Minggu Ini: Senin sampai hari ini (selaras RingkasanScreen mobile)
+    const start = new Date(now);
+    const day = start.getDay(); // 0=Minggu, 1=Senin, ...
+    const diffToMonday = day === 0 ? 6 : day - 1;
+    start.setDate(start.getDate() - diffToMonday);
+    return { startDate: toYmd(start), endDate };
+  }
   if (preset === "7d") {
     const start = new Date(now);
     start.setDate(start.getDate() - 6);
@@ -102,6 +110,10 @@ export function rangeFromPreset(preset: DatePreset): { startDate: string; endDat
   }
   if (preset === "month") {
     const start = new Date(now.getFullYear(), now.getMonth(), 1);
+    return { startDate: toYmd(start), endDate };
+  }
+  if (preset === "year") {
+    const start = new Date(now.getFullYear(), 0, 1);
     return { startDate: toYmd(start), endDate };
   }
   const start = new Date(now);

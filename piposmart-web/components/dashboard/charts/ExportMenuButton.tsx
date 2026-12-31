@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 
+import { useDashboard } from "@/components/dashboard/DashboardContext";
 import {
   createReportPdfBlob,
   exportReportToCsv,
@@ -31,13 +32,16 @@ type PdfPreviewState = {
 
 export default function ExportMenuButton({
   payload,
+  preparePayload,
   disabled = false,
   label = "Export",
 }: {
   payload: ExportReportPayload;
+  preparePayload?: () => Promise<ExportReportPayload>;
   disabled?: boolean;
   label?: string;
 }) {
+  const { activeOutlet } = useDashboard();
   const [open, setOpen] = useState(false);
   const [busyFormat, setBusyFormat] = useState<ExportFormat | null>(null);
   const [pdfPreview, setPdfPreview] = useState<PdfPreviewState | null>(null);
@@ -116,17 +120,29 @@ export default function ExportMenuButton({
     setOpen(false);
     setBusyFormat(format);
     try {
+      const resolvedPayload = preparePayload ? await preparePayload() : payload;
+      const fullAddress = activeOutlet
+        ? [activeOutlet.address, activeOutlet.district, activeOutlet.city, activeOutlet.province]
+            .filter(Boolean)
+            .join(", ")
+        : "";
+      const enrichedPayload: ExportReportPayload = {
+        ...resolvedPayload,
+        outletName: resolvedPayload.outletName || activeOutlet?.name || undefined,
+        outletPhone: resolvedPayload.outletPhone || activeOutlet?.phone || undefined,
+        outletAddress: resolvedPayload.outletAddress || fullAddress || undefined,
+      };
       if (format === "excel") {
-        await exportReportToExcel(payload);
+        await exportReportToExcel(enrichedPayload);
       } else if (format === "pdf") {
-        const { blob, filename } = await createReportPdfBlob(payload);
+        const { blob, filename } = await createReportPdfBlob(enrichedPayload);
         const url = URL.createObjectURL(blob);
         setPdfPreview((prev) => {
           if (prev?.url) URL.revokeObjectURL(prev.url);
-          return { url, filename, title: payload.title };
+          return { url, filename, title: enrichedPayload.title };
         });
       } else {
-        exportReportToCsv(payload);
+        exportReportToCsv(enrichedPayload);
       }
     } finally {
       setBusyFormat(null);

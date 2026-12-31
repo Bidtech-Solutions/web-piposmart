@@ -15,6 +15,7 @@ import {
   CircleDollarSign,
   ClipboardList,
   CreditCard,
+  Crown,
   FlaskConical,
   LayoutDashboard,
   LineChart,
@@ -240,12 +241,17 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [outletMenuOpen, setOutletMenuOpen] = useState(false);
   const outletMenuRef = useRef<HTMLDivElement | null>(null);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const profileMenuRef = useRef<HTMLDivElement | null>(null);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [flyout, setFlyout] = useState<{ groupId: string; top: number } | null>(null);
   const flyoutRef = useRef<HTMLDivElement | null>(null);
   const sidebarNavRef = useRef<HTMLElement | null>(null);
   const [hoveredTip, setHoveredTip] = useState<{ label: string; top: number } | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
   const [switchError, setSwitchError] = useState("");
+
+  const canReadMembership = canAny(user, "membership", ["read", "update"]);
 
   useEffect(() => {
     if (!outletMenuOpen) return;
@@ -264,6 +270,33 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
       document.removeEventListener("keydown", handleKey);
     };
   }, [outletMenuOpen]);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+    function handleOutside(e: MouseEvent) {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target as Node)) {
+        setProfileMenuOpen(false);
+      }
+    }
+    function handleKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setProfileMenuOpen(false);
+    }
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [profileMenuOpen]);
+
+  useEffect(() => {
+    if (!logoutConfirmOpen) return;
+    function handleKey(e: KeyboardEvent) {
+      if (e.key === "Escape" && !loggingOut) setLogoutConfirmOpen(false);
+    }
+    document.addEventListener("keydown", handleKey);
+    return () => document.removeEventListener("keydown", handleKey);
+  }, [logoutConfirmOpen, loggingOut]);
 
   useEffect(() => {
     if (!flyout) return;
@@ -334,7 +367,13 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
     }
   }
 
-  async function handleLogout() {
+  function requestLogout() {
+    setProfileMenuOpen(false);
+    setDrawerOpen(false);
+    setLogoutConfirmOpen(true);
+  }
+
+  async function confirmLogout() {
     setLoggingOut(true);
     await logout();
   }
@@ -376,7 +415,10 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
   }
 
   const isDashboardActive = pathname === "/dashboard";
-  const isDeviceActive = pathname === "/dashboard/perangkat" || pathname.startsWith("/dashboard/perangkat/");
+  const isMembershipActive =
+    pathname === "/dashboard/membership" || pathname.startsWith("/dashboard/membership/");
+  const isDeviceActive =
+    pathname === "/dashboard/perangkat" || pathname.startsWith("/dashboard/perangkat/");
 
   const activeFlyoutGroup = flyout ? DROPDOWN_GROUPS.find((g) => g.id === flyout.groupId) ?? null : null;
   const activeFlyoutItems = activeFlyoutGroup
@@ -420,7 +462,7 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
           {!isIconOnly && <span>Dashboard</span>}
         </Link>
 
-        {/* 2-4. Grup Dropdown ala Ayocuci (Accordion saat expanded, Flyout Popover saat icon-only) */}
+        {/* 2-4. Grup Dropdown */}
         {DROPDOWN_GROUPS.map((grp) => {
           const visibleItems = grp.items.filter((it) => it.visible(user));
           if (visibleItems.length === 0) return null;
@@ -524,8 +566,45 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
           );
         })}
 
-        {/* 5. Perangkat Aktif */}
+        {/* 5. Berlangganan & Perangkat Aktif (tanpa tombol Keluar di sidebar) */}
         <div className="mt-3 space-y-0.5 border-t border-slate-100 pt-3">
+          {!isIconOnly && (
+            <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              Akun &amp; Paket
+            </div>
+          )}
+
+          {canReadMembership && (
+            <Link
+              href="/dashboard/membership"
+              onClick={() => {
+                setDrawerOpen(false);
+                setFlyout(null);
+              }}
+              onMouseEnter={isIconOnly ? (e) => showTip("Berlangganan", e.currentTarget) : undefined}
+              onMouseLeave={isIconOnly ? () => setHoveredTip(null) : undefined}
+              onFocus={isIconOnly ? (e) => showTip("Berlangganan", e.currentTarget) : undefined}
+              onBlur={isIconOnly ? () => setHoveredTip(null) : undefined}
+              aria-current={isMembershipActive ? "page" : undefined}
+              aria-label={isIconOnly ? "Berlangganan" : undefined}
+              className={`group relative flex items-center rounded-xl font-medium transition-all duration-150 ${
+                isIconOnly ? "mx-auto h-10 w-10 justify-center" : "gap-2.5 px-3 py-2"
+              } ${
+                isMembershipActive
+                  ? "bg-[#fef0f0] font-semibold text-brand before:absolute before:bottom-1.5 before:left-0 before:top-1.5 before:w-[3px] before:rounded-r-full before:bg-brand"
+                  : `text-slate-600 hover:bg-rose-50/50 hover:text-slate-900 ${isIconOnly ? "" : "hover:translate-x-0.5"}`
+              }`}
+            >
+              <Crown
+                className={`h-[18px] w-[18px] shrink-0 transition-colors ${
+                  isMembershipActive ? "text-brand" : "text-slate-400 group-hover:text-brand"
+                }`}
+                strokeWidth={1.9}
+              />
+              {!isIconOnly && <span>Berlangganan</span>}
+            </Link>
+          )}
+
           <Link
             href="/dashboard/perangkat"
             onClick={() => {
@@ -560,6 +639,7 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
   }
 
   const initial = (user.name || user.email || "U").trim()[0]?.toUpperCase() ?? "U";
+  const roleLabel = user.roleName || (user.actorType === "user" ? "Owner" : "Pegawai");
 
   return (
     <MotionConfig reducedMotion="user">
@@ -594,24 +674,6 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
             {renderBrandHeader(collapsed)}
           </div>
           <div className="dash-scroll flex-1 overflow-y-auto">{renderNav(collapsed)}</div>
-          <div className={`shrink-0 border-t border-slate-100 ${collapsed ? "p-2" : "p-3"}`}>
-            <button
-              type="button"
-              disabled={loggingOut}
-              onClick={() => void handleLogout()}
-              onMouseEnter={collapsed ? (e) => showTip("Keluar", e.currentTarget) : undefined}
-              onMouseLeave={collapsed ? () => setHoveredTip(null) : undefined}
-              onFocus={collapsed ? (e) => showTip("Keluar", e.currentTarget) : undefined}
-              onBlur={collapsed ? () => setHoveredTip(null) : undefined}
-              aria-label={collapsed ? "Keluar" : undefined}
-              className={`flex cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-600 transition hover:border-red-200 hover:bg-red-50/70 hover:text-brand active:scale-[0.98] disabled:opacity-60 ${
-                collapsed ? "mx-auto h-10 w-10" : "w-full gap-2 px-3 py-2"
-              }`}
-            >
-              <LogOut className="h-3.5 w-3.5 shrink-0" />
-              {!collapsed && <span>{loggingOut ? "Keluar..." : "Keluar"}</span>}
-            </button>
-          </div>
         </aside>
 
         {/* Floating Tooltip untuk Icon-Only Mode */}
@@ -709,17 +771,6 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
                   </button>
                 </div>
                 <div className="dash-scroll flex-1 overflow-y-auto">{renderNav(false)}</div>
-                <div className="border-t border-slate-100 p-3">
-                  <button
-                    type="button"
-                    disabled={loggingOut}
-                    onClick={() => void handleLogout()}
-                    className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-brand transition hover:bg-red-50 active:scale-[0.98]"
-                  >
-                    <LogOut className="h-3.5 w-3.5" />
-                    {loggingOut ? "Keluar..." : "Keluar"}
-                  </button>
-                </div>
               </motion.div>
             </div>
           )}
@@ -853,16 +904,103 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
               )}
             </div>
 
-            <div className="flex items-center gap-2.5">
-              <div className="hidden text-right leading-tight sm:block">
-                <div className="max-w-[180px] truncate text-xs font-bold text-slate-900">{user.name}</div>
-                <div className="text-[11px] text-slate-400">
-                  {user.roleName || (user.actorType === "user" ? "Owner" : "Pegawai")}
+            {/* Menu Profil Dropdown (Logout ada di sini, dengan konfirmasi) */}
+            <div ref={profileMenuRef} className="relative">
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={profileMenuOpen}
+                aria-label="Menu profil akun"
+                onClick={() => setProfileMenuOpen((v) => !v)}
+                className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-1.5 shadow-xs transition ${
+                  profileMenuOpen
+                    ? "border-brand/45 bg-rose-50/40 ring-2 ring-brand/10"
+                    : "border-slate-200/90 bg-white hover:border-brand/35 hover:bg-slate-50/70"
+                }`}
+              >
+                <div className="hidden text-right leading-tight sm:block">
+                  <div className="max-w-[180px] truncate text-xs font-bold text-slate-900">
+                    {user.name}
+                  </div>
+                  <div className="text-[11px] font-medium text-slate-500">{roleLabel}</div>
                 </div>
-              </div>
-              <span className="flex h-8.5 w-8.5 shrink-0 items-center justify-center rounded-xl bg-[#fef0f0] text-xs font-bold text-brand">
-                {initial}
-              </span>
+                <span className="flex h-8.5 w-8.5 shrink-0 items-center justify-center rounded-xl bg-[#fef0f0] text-xs font-extrabold text-brand">
+                  {initial}
+                </span>
+                <ChevronDown
+                  className={`hidden h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-200 sm:block ${
+                    profileMenuOpen ? "rotate-180 text-brand" : ""
+                  }`}
+                />
+              </button>
+
+              <AnimatePresence>
+                {profileMenuOpen && (
+                  <motion.div
+                    role="menu"
+                    aria-label="Opsi akun"
+                    initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                    transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                    className="absolute right-0 top-full z-50 mt-2 w-64 max-w-[90vw] overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-xl shadow-slate-900/10"
+                  >
+                    <div className="flex items-center gap-2.5 border-b border-slate-100 px-3 py-2.5">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#fef0f0] text-sm font-extrabold text-brand">
+                        {initial}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-xs font-extrabold text-slate-900">
+                          {user.name}
+                        </div>
+                        {user.email && (
+                          <div className="truncate text-[11px] font-medium text-slate-500">
+                            {user.email}
+                          </div>
+                        )}
+                        <div className="mt-0.5 inline-flex items-center rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
+                          {roleLabel}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-0.5 py-1">
+                      {canReadMembership && (
+                        <Link
+                          href="/dashboard/membership"
+                          role="menuitem"
+                          onClick={() => setProfileMenuOpen(false)}
+                          className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-rose-50/60 hover:text-brand"
+                        >
+                          <Crown className="h-4 w-4 shrink-0 text-amber-500" />
+                          <span>Berlangganan &amp; Saldo</span>
+                        </Link>
+                      )}
+                      <Link
+                        href="/dashboard/perangkat"
+                        role="menuitem"
+                        onClick={() => setProfileMenuOpen(false)}
+                        className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-rose-50/60 hover:text-slate-900"
+                      >
+                        <MonitorSmartphone className="h-4 w-4 shrink-0 text-slate-400" />
+                        <span>Perangkat Aktif</span>
+                      </Link>
+                    </div>
+
+                    <div className="border-t border-slate-100 pt-1">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={requestLogout}
+                        className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-bold text-brand transition hover:bg-red-50"
+                      >
+                        <LogOut className="h-4 w-4 shrink-0" />
+                        <span>Keluar</span>
+                      </button>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </header>
 
@@ -880,7 +1018,7 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 disabled={loggingOut}
-                onClick={() => void handleLogout()}
+                onClick={requestLogout}
                 className="cursor-pointer rounded-lg border border-amber-300 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 transition hover:bg-amber-100 active:scale-[0.98]"
               >
                 Keluar Demo
@@ -897,6 +1035,71 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
           <main className="mx-auto w-full max-w-[1160px] flex-1 px-4 py-6 sm:px-6">{children}</main>
         </div>
       </div>
+
+      {/* Modal Konfirmasi Logout */}
+      <AnimatePresence>
+        {logoutConfirmOpen && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="logout-dialog-title"
+            className="fixed inset-0 z-[70] flex items-center justify-center p-4"
+          >
+            <motion.button
+              type="button"
+              aria-label="Tutup konfirmasi keluar"
+              disabled={loggingOut}
+              onClick={() => setLogoutConfirmOpen(false)}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.16 }}
+              className="fixed inset-0 cursor-pointer bg-slate-900/45 backdrop-blur-[2px]"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 6 }}
+              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              className="relative z-10 w-full max-w-sm overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-6 shadow-2xl"
+            >
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 text-brand">
+                <LogOut className="h-5.5 w-5.5" />
+              </div>
+              <h2
+                id="logout-dialog-title"
+                className="mt-4 text-center font-heading text-lg font-extrabold text-slate-900"
+              >
+                Yakin ingin keluar?
+              </h2>
+              <p className="mt-1.5 text-center text-xs leading-relaxed font-medium text-slate-500">
+                Sesi dashboard Anda di browser ini akan diakhiri. Anda perlu login kembali untuk
+                mengakses data outlet.
+              </p>
+
+              <div className="mt-5 grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  disabled={loggingOut}
+                  onClick={() => setLogoutConfirmOpen(false)}
+                  className="cursor-pointer rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  disabled={loggingOut}
+                  onClick={() => void confirmLogout()}
+                  className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-brand px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-brand-dark disabled:opacity-70"
+                >
+                  {loggingOut && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  <span>{loggingOut ? "Keluar..." : "Ya, Keluar"}</span>
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </MotionConfig>
   );
 }

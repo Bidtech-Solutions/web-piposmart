@@ -17,6 +17,7 @@ type Props = {
   valueType?: "rupiah" | "number";
   height?: number;
   emptyText?: string;
+  showLegend?: boolean;
 };
 
 export default function AnalyticsDonutChart({
@@ -25,6 +26,7 @@ export default function AnalyticsDonutChart({
   valueType = "rupiah",
   height = 220,
   emptyText = "Belum ada komposisi data.",
+  showLegend = true,
 }: Props) {
   const valid = slices.filter((s) => Number.isFinite(s.value) && s.value > 0);
   const total = valid.reduce((acc, s) => acc + s.value, 0);
@@ -95,29 +97,31 @@ export default function AnalyticsDonutChart({
           </div>
         </div>
 
-        <ul className="min-w-0 flex-1 space-y-1.5 @[440px]:max-w-sm">
-          {valid.slice(0, 6).map((item, idx) => {
-            const pct = ((item.value / total) * 100).toFixed(1);
-            const color = item.color ?? DONUT_PALETTE[idx % DONUT_PALETTE.length];
-            return (
-              <li
-                key={`${item.name}-${idx}`}
-                className="dash-row-hover flex items-center justify-between gap-3 rounded-lg px-2 py-1 text-xs"
-              >
-                <div className="flex min-w-0 items-center gap-2">
-                  <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
-                  <span className="truncate font-medium text-slate-700">{item.name}</span>
-                </div>
-                <div className="flex shrink-0 items-center gap-2 text-right tabular-nums">
-                  <span className="font-semibold text-slate-900">
-                    {valueType === "rupiah" ? formatRp(item.value) : formatNumber(item.value)}
-                  </span>
-                  <span className="w-10 text-right text-[11px] font-medium text-slate-400">{pct}%</span>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+        {showLegend && (
+          <ul className="min-w-0 flex-1 space-y-1.5 @[440px]:max-w-sm">
+            {valid.slice(0, 6).map((item, idx) => {
+              const pct = ((item.value / total) * 100).toFixed(1);
+              const color = item.color ?? DONUT_PALETTE[idx % DONUT_PALETTE.length];
+              return (
+                <li
+                  key={`${item.name}-${idx}`}
+                  className="dash-row-hover flex items-center justify-between gap-3 rounded-lg px-2 py-1 text-xs"
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+                    <span className="truncate font-medium text-slate-700">{item.name}</span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2 text-right tabular-nums">
+                    <span className="font-semibold text-slate-900">
+                      {valueType === "rupiah" ? formatRp(item.value) : formatNumber(item.value)}
+                    </span>
+                    <span className="w-10 text-right text-[11px] font-medium text-slate-400">{pct}%</span>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </div>
     </div>
   );

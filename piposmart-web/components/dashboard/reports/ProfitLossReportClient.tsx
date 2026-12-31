@@ -2,10 +2,21 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { RefreshCw } from "lucide-react";
+import {
+  BarChart3,
+  CalendarDays,
+  CreditCard,
+  PieChart,
+  Receipt,
+  RefreshCw,
+  Scale,
+  TrendingDown,
+  TrendingUp,
+  Wallet,
+} from "lucide-react";
 
 import AnalyticsBarChart from "@/components/dashboard/charts/AnalyticsBarChart";
-import AnalyticsDonutChart from "@/components/dashboard/charts/AnalyticsDonutChart";
+import AnalyticsDonutChart, { type DonutSlice } from "@/components/dashboard/charts/AnalyticsDonutChart";
 import { AnalyticsSkeleton } from "@/components/dashboard/charts/AnalyticsSkeleton";
 import ExportMenuButton from "@/components/dashboard/charts/ExportMenuButton";
 import { useDashboard } from "@/components/dashboard/DashboardContext";
@@ -14,28 +25,38 @@ import {
   MotionSection,
   SlidingSegmentedControl,
 } from "@/components/dashboard/DashboardMotion";
-import DateRangeBar from "@/components/dashboard/DateRangeBar";
-import {
-  CardWatermark,
-  type WatermarkVariant,
-} from "@/components/dashboard/LaundryWatermark";
+import { CardWatermark } from "@/components/dashboard/LaundryWatermark";
 import {
   dashFetch,
   extractList,
+  formatDateID,
+  formatNumber,
   formatRp,
   pickNumber,
   pickString,
   rangeFromPreset,
   type DatePreset,
 } from "@/lib/dashboard/client";
-import { CHART_COLORS, formatShortDate } from "@/lib/dashboard/report-utils";
+import type { ExportReportPayload } from "@/lib/dashboard/report-export";
+import { CHART_COLORS, DONUT_PALETTE, formatShortDate } from "@/lib/dashboard/report-utils";
 
-type PlTab = "metode" | "kategori" | "harian";
+const CARD_SHADOW_CLS =
+  "shadow-[0_2px_10px_-3px_rgba(15,23,42,0.08),0_4px_14px_-6px_rgba(15,23,42,0.06)]";
+
+const PERIOD_PRESETS = [
+  { id: "today", label: "Hari Ini" },
+  { id: "week", label: "Minggu Ini" },
+  { id: "month", label: "Bulan Ini" },
+  { id: "year", label: "Tahun Ini" },
+  { id: "custom", label: "Rentang Tanggal" },
+] as const;
+
+type PlTab = "harian" | "metode" | "kategori";
 
 const PL_TABS = [
+  { id: "harian", label: "Ringkasan Harian" },
   { id: "metode", label: "Metode Pembayaran" },
   { id: "kategori", label: "Kategori Pengeluaran" },
-  { id: "harian", label: "Rincian Harian" },
 ] as const;
 
 export default function ProfitLossReportClient({
@@ -44,11 +65,12 @@ export default function ProfitLossReportClient({
   reportSwitcher: ReactNode;
 }) {
   const { activeOutlet } = useDashboard();
-  const initialRange = rangeFromPreset("30d");
-  const [preset, setPreset] = useState<DatePreset>("month");
+  // Default Hari Ini selaras mobile laporan laba & rugi
+  const initialRange = rangeFromPreset("today");
+  const [preset, setPreset] = useState<DatePreset>("today");
   const [startDate, setStartDate] = useState(initialRange.startDate);
   const [endDate, setEndDate] = useState(initialRange.endDate);
-  const [tab, setTab] = useState<PlTab>("metode");
+  const [tab, setTab] = useState<PlTab>("harian");
   const [nonce, setNonce] = useState(0);
 
   const [loading, setLoading] = useState(true);
@@ -92,129 +114,215 @@ export default function ProfitLossReportClient({
 
   const parsed = useMemo(() => {
     const sum = ((plRaw?.summary ?? plRaw ?? {}) as Record<string, unknown>);
-    const totalPendapatan = pickNumber(sum, ["total_pendapatan", "pendapatan", "income"]);
-    const totalPengeluaran = pickNumber(sum, ["total_pengeluaran", "pengeluaran", "expense"]);
+    // Prioritaskan key asli Go API (total_income, total_expense, laba_rugi, total_transaksi, total_omset)
+    const totalPendapatan = pickNumber(sum, ["total_income", "total_pendapatan", "pendapatan", "income"]);
+    const totalPengeluaran = pickNumber(sum, ["total_expense", "total_pengeluaran", "pengeluaran", "expense"]);
     const labaBersih =
-      sum.laba_bersih !== undefined
-        ? pickNumber(sum, ["laba_bersih", "net_profit"])
-        : totalPendapatan - totalPengeluaran;
+      sum.laba_rugi !== undefined
+        ? pickNumber(sum, ["laba_rugi"])
+        : sum.laba_bersih !== undefined
+          ? pickNumber(sum, ["laba_bersih", "net_profit"])
+          : totalPendapatan - totalPengeluaran;
+    const totalTransaksi = pickNumber(sum, ["total_transaksi", "total_order"]);
+    const totalOmset = pickNumber(sum, ["total_omset", "omset"]);
     const marginPct =
       totalPendapatan > 0 ? Number(((labaBersih / totalPendapatan) * 100).toFixed(1)) : 0;
 
     const metodeRawList = Array.isArray(plRaw?.metode_pembayaran)
       ? (plRaw.metode_pembayaran as Record<string, unknown>[])
       : [];
-    const metodeList = metodeRawList.map((m, idx) => ({
-      nama: pickString(m, ["nama", "metode_nama", "metode"], `Metode ${idx + 1}`),
-      nominal: pickNumber(m, ["nominal", "total", "total_masuk"]),
-    }));
+    const metodeList = metodeRawList
+      .map((m, idx) => ({
+        nama: pickString(m, ["nama", "metode_nama", "metode"], `Metode ${idx + 1}`),
+        nominal: pickNumber(m, ["nominal", "total", "total_masuk"]),
+      }))
+      .sort((a, b) => b.nominal - a.nominal);
 
-    const katRawList = Array.isArray(plRaw?.kategori_pengeluaran)
-      ? (plRaw.kategori_pengeluaran as Record<string, unknown>[])
-      : extractList<Record<string, unknown>>(expenseFallback);
-    const kategoriList = katRawList.map((k, idx) => ({
-      nama: pickString(k, ["nama", "kategori", "category_name"], `Kategori ${idx + 1}`),
-      total: pickNumber(k, ["total", "total_biaya", "nominal"]),
-    }));
+    // Go API menggunakan detail_pengeluaran; fallback kategori_pengeluaran / detail-expense
+    const katRawList = Array.isArray(plRaw?.detail_pengeluaran)
+      ? (plRaw.detail_pengeluaran as Record<string, unknown>[])
+      : Array.isArray(plRaw?.kategori_pengeluaran)
+        ? (plRaw.kategori_pengeluaran as Record<string, unknown>[])
+        : extractList<Record<string, unknown>>(expenseFallback);
+    const kategoriList = katRawList
+      .map((k, idx) => ({
+        id: pickString(k, ["id", "id_kategori", "kategori_id"], `kat-${idx}`),
+        nama: pickString(k, ["nama", "nama_kategori", "kategori", "category_name"], `Kategori ${idx + 1}`),
+        total: pickNumber(k, ["nominal", "total", "total_biaya", "total_nominal"]),
+      }))
+      .sort((a, b) => b.total - a.total);
 
-    const harianRaw = Array.isArray(plRaw?.harian)
-      ? (plRaw.harian as Record<string, unknown>[])
-      : extractList<Record<string, unknown>>(metodeFallback);
+    // Go API menggunakan detail_pendapatan ({ date, income, expense, laba_rugi }); fallback harian
+    const harianRaw = Array.isArray(plRaw?.detail_pendapatan)
+      ? (plRaw.detail_pendapatan as Record<string, unknown>[])
+      : Array.isArray(plRaw?.harian)
+        ? (plRaw.harian as Record<string, unknown>[])
+        : extractList<Record<string, unknown>>(metodeFallback);
     const harianList = harianRaw.map((h, idx) => {
-      const pemasukan = pickNumber(h, ["pemasukan", "pendapatan", "income"]);
-      const pengeluaran = pickNumber(h, ["pengeluaran", "total_biaya", "expense"]);
+      const rawDate = pickString(h, ["date", "tanggal", "label"], `P${idx + 1}`).split("T")[0];
+      const pemasukan = pickNumber(h, ["income", "pemasukan", "pendapatan"]);
+      const pengeluaran = pickNumber(h, ["expense", "pengeluaran", "total_biaya"]);
       const laba =
-        h.laba_rugi !== undefined ? pickNumber(h, ["laba_rugi", "laba_bersih"]) : pemasukan - pengeluaran;
+        h.laba_rugi !== undefined
+          ? pickNumber(h, ["laba_rugi"])
+          : h.laba_bersih !== undefined
+            ? pickNumber(h, ["laba_bersih"])
+            : pemasukan - pengeluaran;
       return {
-        tanggal: pickString(h, ["tanggal", "date", "label"], `P${idx + 1}`),
-        shortDate: formatShortDate(pickString(h, ["tanggal", "date", "label"], `P${idx + 1}`)),
+        tanggal: rawDate,
+        shortDate: formatShortDate(rawDate),
         pemasukan,
         pengeluaran,
         laba,
       };
     });
 
+    const chartChrono = [...harianList].sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+    const tableNewest = [...harianList].sort((a, b) => b.tanggal.localeCompare(a.tanggal));
+
+    const totalMetode = metodeList.reduce((acc, m) => acc + m.nominal, 0);
+    const totalKat = kategoriList.reduce((acc, k) => acc + k.total, 0);
+
     return {
       totalPendapatan,
       totalPengeluaran,
       labaBersih,
+      totalTransaksi,
+      totalOmset,
       marginPct,
       metodeList,
       kategoriList,
-      harianList,
+      chartChrono,
+      tableNewest,
+      totalMetode,
+      totalKat,
     };
   }, [plRaw, metodeFallback, expenseFallback]);
 
-  const exportPayload = useMemo(() => {
+  const periodeLabel = useMemo(() => {
+    if (startDate === endDate) return formatDateID(startDate);
+    return `${formatDateID(startDate)} – ${formatDateID(endDate)}`;
+  }, [startDate, endDate]);
+
+  // Selaras laba_rugi_export_data.dart mobile
+  const exportPayload: ExportReportPayload = useMemo(() => {
     const summary = [
-      { label: "Laba Bersih", value: formatRp(parsed.labaBersih) },
-      { label: "Total Pendapatan", value: formatRp(parsed.totalPendapatan) },
-      { label: "Total Pengeluaran", value: formatRp(parsed.totalPengeluaran) },
-      { label: "Margin Laba", value: `${parsed.marginPct.toFixed(1)}%` },
+      { label: "Pendapatan", value: formatRp(parsed.totalPendapatan) },
+      { label: "Pengeluaran", value: formatRp(parsed.totalPengeluaran) },
+      { label: "Total Transaksi", value: `${formatNumber(parsed.totalTransaksi)} transaksi` },
     ];
-    if (tab === "harian" && parsed.harianList.length > 0) {
+    const conclusion = {
+      title: "Kesimpulan",
+      label: "Laba atau Rugi Bersih",
+      value: formatRp(parsed.labaBersih),
+      marginLabel: "Margin Laba",
+      marginValue: `${parsed.marginPct.toFixed(1)}%`,
+    };
+
+    if (tab === "metode") {
       return {
-        filename: `piposmart-laba-rugi-harian-${startDate}_${endDate}`,
-        title: "Laporan Laba & Rugi — Rincian Harian",
+        filename: `piposmart-laba-rugi-metode-${startDate}_${endDate}`,
+        title: "Laporan Laba & Rugi",
         outletName: activeOutlet?.name,
-        periodLabel: `${startDate} s/d ${endDate}`,
+        periodLabel: periodeLabel,
+        filterLabel: "Metode Pembayaran",
+        tableTitle: "Metode Pembayaran",
+        tableSubtitle: "Total penerimaan uang masuk berdasarkan metode pembayaran.",
         summary,
-        headers: ["Tanggal", "Pemasukan", "Pengeluaran", "Laba / Rugi"],
-        rows: parsed.harianList.map((h) => [
-          h.tanggal,
-          formatRp(h.pemasukan),
-          formatRp(h.pengeluaran),
-          formatRp(h.laba),
-        ]),
+        conclusion,
+        leftAlignedColumns: [0],
+        headers: ["Metode", "Nominal"],
+        rows: parsed.metodeList.map((m) => [m.nama, formatRp(m.nominal)]),
       };
     }
-    const rows: (string | number)[][] = [
-      ...parsed.metodeList.map((m) => ["Metode Pembayaran", m.nama, formatRp(m.nominal)]),
-      ...parsed.kategoriList.map((k) => ["Kategori Pengeluaran", k.nama, formatRp(k.total)]),
-    ];
+
+    if (tab === "kategori") {
+      return {
+        filename: `piposmart-laba-rugi-kategori-${startDate}_${endDate}`,
+        title: "Laporan Laba & Rugi",
+        outletName: activeOutlet?.name,
+        periodLabel: periodeLabel,
+        filterLabel: "Kategori Pengeluaran",
+        tableTitle: "Kategori Pengeluaran",
+        tableSubtitle: "Distribusi biaya operasional per kategori pengeluaran.",
+        summary,
+        conclusion,
+        leftAlignedColumns: [0],
+        headers: ["Kategori", "Nominal"],
+        rows: parsed.kategoriList.map((k) => [k.nama, formatRp(k.total)]),
+      };
+    }
+
     return {
-      filename: `piposmart-laba-rugi-${startDate}_${endDate}`,
+      filename: `piposmart-laba-rugi-harian-${startDate}_${endDate}`,
       title: "Laporan Laba & Rugi",
       outletName: activeOutlet?.name,
-      periodLabel: `${startDate} s/d ${endDate}`,
+      periodLabel: periodeLabel,
+      filterLabel: "Ringkasan Harian",
+      tableTitle: "Ringkasan Laba Rugi Harian",
+      tableSubtitle: "Rekap pendapatan, pengeluaran, dan laba rugi per tanggal.",
       summary,
-      headers: ["Kelompok", "Keterangan", "Nominal"],
-      rows,
+      conclusion,
+      leftAlignedColumns: [0],
+      headers: ["Tanggal", "Pendapatan", "Pengeluaran", "Laba/Rugi"],
+      rows: parsed.tableNewest.map((h) => [
+        formatDateID(h.tanggal),
+        formatRp(h.pemasukan),
+        formatRp(h.pengeluaran),
+        formatRp(h.laba),
+      ]),
     };
-  }, [activeOutlet?.name, endDate, parsed, startDate, tab]);
+  }, [activeOutlet?.name, endDate, parsed, periodeLabel, startDate, tab]);
 
-  const totalMetode = parsed.metodeList.reduce((a, b) => a + b.nominal, 0);
-  const totalKat = parsed.kategoriList.reduce((a, b) => a + b.total, 0);
+  const hasilDonutSlices: DonutSlice[] = useMemo(() => {
+    const out: DonutSlice[] = [];
+    if (parsed.labaBersih > 0) {
+      out.push({ name: "Laba Bersih", value: parsed.labaBersih, color: CHART_COLORS.pendapatan });
+    }
+    if (parsed.totalPengeluaran > 0) {
+      out.push({ name: "Pengeluaran", value: parsed.totalPengeluaran, color: CHART_COLORS.pengeluaran });
+    }
+    return out;
+  }, [parsed.labaBersih, parsed.totalPengeluaran]);
 
-  const topCards: { label: string; value: string; valueCls: string; watermark: WatermarkVariant }[] = [
-    {
-      label: "Laba Bersih",
-      value: formatRp(parsed.labaBersih),
-      valueCls: parsed.labaBersih >= 0 ? "text-emerald-600" : "text-brand",
-      watermark: "done",
-    },
-    {
-      label: "Total Pendapatan",
-      value: formatRp(parsed.totalPendapatan),
-      valueCls: "text-slate-900",
-      watermark: "wallet",
-    },
-    {
-      label: "Total Pengeluaran",
-      value: formatRp(parsed.totalPengeluaran),
-      valueCls: "text-brand",
-      watermark: "receipt",
-    },
-    {
-      label: "Margin Laba",
-      value: `${parsed.marginPct.toFixed(1)}%`,
-      valueCls: "text-blue-600",
-      watermark: "sales",
-    },
-  ];
+  const metodeDonutSlices: DonutSlice[] = useMemo(
+    () =>
+      parsed.metodeList
+        .filter((m) => m.nominal > 0)
+        .map((m, idx) => ({
+          name: m.nama,
+          value: m.nominal,
+          color: DONUT_PALETTE[idx % DONUT_PALETTE.length],
+        })),
+    [parsed.metodeList],
+  );
+
+  const kategoriDonutSlices: DonutSlice[] = useMemo(
+    () =>
+      parsed.kategoriList
+        .filter((k) => k.total > 0)
+        .map((k, idx) => ({
+          name: k.nama,
+          value: k.total,
+          color: DONUT_PALETTE[idx % DONUT_PALETTE.length],
+        })),
+    [parsed.kategoriList],
+  );
+
+  const handlePresetChange = (next: DatePreset) => {
+    setPreset(next);
+    if (next !== "custom") {
+      const r = rangeFromPreset(next);
+      setStartDate(r.startDate);
+      setEndDate(r.endDate);
+    }
+  };
+
+  const isLaba = parsed.labaBersih >= 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {/* Header Clean */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">
@@ -228,26 +336,48 @@ export default function ProfitLossReportClient({
             type="button"
             onClick={() => setNonce((n) => n + 1)}
             aria-label="Muat ulang"
-            className="flex h-8.5 w-8.5 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-brand/40 hover:text-brand active:scale-95"
+            className="flex h-8.5 w-8.5 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
           >
             <RefreshCw className={`h-3.5 w-3.5 transition-transform duration-300 ${loading ? "animate-spin" : ""}`} />
           </button>
         </div>
       </div>
 
-      <DateRangeBar
-        preset={preset}
-        startDate={startDate}
-        endDate={endDate}
-        onChange={({ preset: p, startDate: s, endDate: e }) => {
-          setPreset(p);
-          setStartDate(s);
-          setEndDate(e);
-        }}
-      />
+      {/* Bar Periode Simpel */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <SlidingSegmentedControl
+            layoutId="pl-period-preset"
+            variant="brand"
+            options={PERIOD_PRESETS}
+            value={preset}
+            onChange={handlePresetChange}
+          />
+          {preset === "custom" && (
+            <div className="flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-2.5 py-1 text-xs shadow-2xs">
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                aria-label="Tanggal mulai"
+                className="bg-transparent font-semibold text-slate-800 outline-none"
+              />
+              <span className="text-slate-400">–</span>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                aria-label="Tanggal akhir"
+                className="bg-transparent font-semibold text-slate-800 outline-none"
+              />
+            </div>
+          )}
+        </div>
+        <span className="text-xs font-semibold text-slate-500">{periodeLabel}</span>
+      </div>
 
       {error && (
-        <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-800">
+        <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800">
           {error}
         </div>
       )}
@@ -256,211 +386,543 @@ export default function ProfitLossReportClient({
         <AnalyticsSkeleton cards={4} withChart withTable />
       ) : (
         <>
-          <section className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-            {topCards.map((card, idx) => (
-              <MotionCard key={card.label} index={idx}>
-                <div className="dash-card-interactive h-full rounded-2xl border border-slate-200/80 bg-white p-4.5">
+          {/* Hero Laba/Rugi Bersih + 2-Row Companion Grid Proporsional */}
+          <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <MotionCard index={0} className="lg:col-span-5">
+              <div
+                className={`relative h-full overflow-hidden rounded-2xl bg-gradient-to-br from-[#be123c] via-[#d91c2b] to-[#b91c1c] p-5.5 text-white ${CARD_SHADOW_CLS}`}
+              >
+                <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
+                <div className="pointer-events-none absolute -bottom-12 -left-8 h-36 w-36 rounded-full bg-black/10 blur-2xl" />
+                <CardWatermark
+                  variant="profit"
+                  className="pointer-events-none absolute -bottom-4 -right-3 h-28 w-28 select-none text-white opacity-[0.14]"
+                />
+
+                <div className="relative z-10 flex h-full flex-col justify-between gap-4">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="inline-flex items-center gap-2 text-xs font-bold text-white/90">
+                        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/15">
+                          <Scale className="h-3.5 w-3.5" />
+                        </span>
+                        <span>Laba atau Rugi Bersih</span>
+                      </div>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold backdrop-blur-xs ${
+                          isLaba ? "bg-emerald-400/25 text-white" : "bg-black/25 text-white"
+                        }`}
+                      >
+                        {isLaba ? "Laba" : "Rugi"}
+                      </span>
+                    </div>
+
+                    <div className="mt-3.5 font-heading text-3xl font-extrabold tracking-tight tabular-nums">
+                      {formatRp(parsed.labaBersih)}
+                    </div>
+                    <div className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-white/85">
+                      <CalendarDays className="h-3.5 w-3.5" />
+                      <span>{periodeLabel}</span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 border-t border-white/15 pt-3.5">
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/15">
+                        <TrendingUp className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-medium text-white/75">Margin Laba</div>
+                        <div className="font-heading text-sm font-extrabold tabular-nums">
+                          {parsed.marginPct.toFixed(1)}%
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/15">
+                        <Receipt className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-medium text-white/75">Total Transaksi</div>
+                        <div className="font-heading text-sm font-extrabold tabular-nums">
+                          {formatNumber(parsed.totalTransaksi)} nota
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </MotionCard>
+
+            {/* Kanan: 2-row proporsional konsisten */}
+            <div className="grid grid-cols-2 gap-3.5 lg:col-span-7">
+              <MotionCard index={1} className="col-span-2">
+                <div
+                  className={`dash-card-interactive relative flex h-full items-center justify-between gap-4 overflow-hidden rounded-2xl border border-slate-200/85 bg-white p-4.5 ${CARD_SHADOW_CLS}`}
+                >
                   <CardWatermark
-                    variant={card.watermark}
-                    className="dash-watermark pointer-events-none absolute -bottom-3 -right-3 h-22 w-22 select-none text-slate-900 opacity-[0.045]"
+                    variant="wallet"
+                    className="dash-watermark pointer-events-none absolute -bottom-3 -right-3 h-22 w-22 select-none text-slate-900 opacity-[0.04]"
                   />
-                  <div className="relative z-10">
-                    <div className="text-xs text-slate-500">{card.label}</div>
-                    <div className={`mt-2 font-heading text-xl font-extrabold tracking-tight tabular-nums ${card.valueCls}`}>
-                      {card.value}
+                  <div className="relative z-10 flex min-w-0 items-center gap-3.5">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                      <Wallet className="h-5 w-5" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-slate-500">Total Pendapatan</div>
+                      <div className="mt-0.5 font-heading text-xl font-extrabold tracking-tight tabular-nums text-emerald-600">
+                        {formatRp(parsed.totalPendapatan)}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="relative z-10 shrink-0 text-right">
+                    <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700">
+                      {parsed.metodeList.length} metode bayar
+                    </span>
+                  </div>
+                </div>
+              </MotionCard>
+
+              <MotionCard index={2}>
+                <div
+                  className={`dash-card-interactive relative flex h-full flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/85 bg-white p-4.5 ${CARD_SHADOW_CLS}`}
+                >
+                  <CardWatermark
+                    variant="receipt"
+                    className="dash-watermark pointer-events-none absolute -bottom-3 -right-3 h-20 w-20 select-none text-slate-900 opacity-[0.04]"
+                  />
+                  <div className="relative z-10 flex items-center justify-between gap-2">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-50 text-brand">
+                      <TrendingDown className="h-4.5 w-4.5" />
+                    </span>
+                    <span className="text-[11px] font-semibold text-slate-400">
+                      {parsed.kategoriList.length} kategori
+                    </span>
+                  </div>
+                  <div className="relative z-10 mt-3">
+                    <div className="text-xs font-semibold text-slate-500">Total Pengeluaran</div>
+                    <div className="mt-1 font-heading text-lg font-extrabold tracking-tight tabular-nums text-brand">
+                      {formatRp(parsed.totalPengeluaran)}
                     </div>
                   </div>
                 </div>
               </MotionCard>
-            ))}
+
+              <MotionCard index={3}>
+                <div
+                  className={`dash-card-interactive relative flex h-full flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/85 bg-white p-4.5 ${CARD_SHADOW_CLS}`}
+                >
+                  <CardWatermark
+                    variant="sales"
+                    className="dash-watermark pointer-events-none absolute -bottom-3 -right-3 h-20 w-20 select-none text-slate-900 opacity-[0.04]"
+                  />
+                  <div className="relative z-10 flex items-center justify-between gap-2">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                      <BarChart3 className="h-4.5 w-4.5" />
+                    </span>
+                    <span className="text-[11px] font-semibold text-slate-400">
+                      {parsed.tableNewest.length} hari
+                    </span>
+                  </div>
+                  <div className="relative z-10 mt-3">
+                    <div className="text-xs font-semibold text-slate-500">
+                      {parsed.totalOmset > 0 ? "Total Penjualan (Omset)" : "Rasio Biaya"}
+                    </div>
+                    <div className="mt-1 font-heading text-lg font-extrabold tracking-tight tabular-nums text-slate-900">
+                      {parsed.totalOmset > 0
+                        ? formatRp(parsed.totalOmset)
+                        : parsed.totalPendapatan > 0
+                          ? `${((parsed.totalPengeluaran / parsed.totalPendapatan) * 100).toFixed(1)}%`
+                          : "0.0%"}
+                    </div>
+                  </div>
+                </div>
+              </MotionCard>
+            </div>
           </section>
 
+          {/* Tab Switcher Mobile: Ringkasan Harian | Metode Pembayaran | Kategori Pengeluaran */}
           <MotionSection delay={0.08}>
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-              <div className="rounded-2xl border border-slate-200/80 bg-white p-5 lg:col-span-7">
-                <h2 className="mb-3 font-heading text-sm font-bold text-slate-900">
-                  Pemasukan vs Pengeluaran Harian
-                </h2>
-                <AnalyticsBarChart
-                  data={
-                    parsed.harianList.length > 0
-                      ? parsed.harianList.map((h) => ({
-                          label: h.shortDate,
-                          pemasukan: h.pemasukan,
-                          pengeluaran: h.pengeluaran,
-                        }))
-                      : [
-                          { label: "Masuk", pemasukan: parsed.totalPendapatan, pengeluaran: 0 },
-                          { label: "Keluar", pemasukan: 0, pengeluaran: parsed.totalPengeluaran },
-                        ]
-                  }
-                  xKey="label"
-                  height={230}
-                  series={[
-                    { key: "pemasukan", label: "Uang Masuk", color: CHART_COLORS.pendapatan },
-                    { key: "pengeluaran", label: "Biaya Keluar", color: CHART_COLORS.pengeluaran },
-                  ]}
-                />
-              </div>
-
-              <div className="rounded-2xl border border-slate-200/80 bg-white p-5 lg:col-span-5">
-                <h2 className="mb-3 font-heading text-sm font-bold text-slate-900">Porsi Untung &amp; Biaya</h2>
-                <AnalyticsDonutChart
-                  centerLabel="Hasil"
-                  slices={[
-                    { name: "Laba Bersih", value: Math.max(0, parsed.labaBersih), color: CHART_COLORS.pendapatan },
-                    { name: "Total Biaya", value: parsed.totalPengeluaran, color: CHART_COLORS.pengeluaran },
-                  ]}
-                />
-              </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <SlidingSegmentedControl
+                layoutId="profit-loss-tab"
+                variant="white"
+                options={PL_TABS}
+                value={tab}
+                onChange={setTab}
+              />
+              <span className="text-xs font-semibold text-slate-400">
+                Export mengikuti tab aktif
+              </span>
             </div>
           </MotionSection>
 
-          <MotionSection delay={0.14}>
-            <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5">
-                <SlidingSegmentedControl
-                  layoutId="profit-loss-tab"
-                  variant="white"
-                  options={PL_TABS}
-                  value={tab}
-                  onChange={setTab}
-                />
-                <span className="text-xs text-slate-400">
-                  Periode {startDate} s/d {endDate}
-                </span>
-              </div>
+          {/* Konten Tab dengan Card Terpisah Ber-Icon */}
+          <AnimatePresence mode="wait">
+            {tab === "harian" && (
+              <motion.div
+                key="harian"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                className="space-y-4"
+              >
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+                  <div
+                    className={`rounded-2xl border border-slate-200/85 bg-white p-5 lg:col-span-7 ${CARD_SHADOW_CLS}`}
+                  >
+                    <div className="mb-3 flex items-center gap-2.5">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                        <BarChart3 className="h-4 w-4" />
+                      </span>
+                      <div>
+                        <h2 className="font-heading text-sm font-extrabold text-slate-900">
+                          Pendapatan vs Pengeluaran Harian
+                        </h2>
+                        <p className="text-[11px] font-medium text-slate-500">
+                          Perbandingan arus kas masuk dan biaya keluar harian
+                        </p>
+                      </div>
+                    </div>
+                    <AnalyticsBarChart
+                      data={
+                        parsed.chartChrono.length > 0
+                          ? parsed.chartChrono.map((h) => ({
+                              label: h.shortDate,
+                              pemasukan: h.pemasukan,
+                              pengeluaran: h.pengeluaran,
+                            }))
+                          : [
+                              { label: "Pendapatan", pemasukan: parsed.totalPendapatan, pengeluaran: 0 },
+                              { label: "Pengeluaran", pemasukan: 0, pengeluaran: parsed.totalPengeluaran },
+                            ]
+                      }
+                      xKey="label"
+                      height={230}
+                      series={[
+                        { key: "pemasukan", label: "Pendapatan", color: CHART_COLORS.pendapatan },
+                        { key: "pengeluaran", label: "Pengeluaran", color: CHART_COLORS.pengeluaran },
+                      ]}
+                    />
+                  </div>
 
-              <div className="p-5">
-                <AnimatePresence mode="wait">
-                  {tab === "metode" && (
-                    <motion.div
-                      key="metode"
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -4 }}
-                      transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                    >
-                      {parsed.metodeList.length === 0 ? (
-                        <div className="py-8 text-center text-xs text-slate-400">
-                          Belum ada rincian metode pembayaran pada periode ini.
+                  <div
+                    className={`rounded-2xl border border-slate-200/85 bg-white p-5 lg:col-span-5 ${CARD_SHADOW_CLS}`}
+                  >
+                    <div className="mb-3 flex items-center gap-2.5">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                        <PieChart className="h-4 w-4" />
+                      </span>
+                      <div>
+                        <h2 className="font-heading text-sm font-extrabold text-slate-900">
+                          Porsi Laba &amp; Pengeluaran
+                        </h2>
+                        <p className="text-[11px] font-medium text-slate-500">
+                          Komposisi hasil bersih terhadap biaya
+                        </p>
+                      </div>
+                    </div>
+
+                    <AnalyticsDonutChart
+                      centerLabel="Hasil"
+                      showLegend={false}
+                      slices={hasilDonutSlices}
+                    />
+
+                    <div className="mt-3 space-y-2 text-xs">
+                      {[
+                        {
+                          label: isLaba ? "Laba Bersih" : "Rugi Bersih",
+                          value: parsed.labaBersih,
+                          color: isLaba ? CHART_COLORS.pendapatan : CHART_COLORS.pengeluaran,
+                          pct: Math.max(0, parsed.marginPct),
+                        },
+                        {
+                          label: "Total Pengeluaran",
+                          value: parsed.totalPengeluaran,
+                          color: CHART_COLORS.pengeluaran,
+                          pct:
+                            parsed.totalPendapatan > 0
+                              ? Math.min(100, Number(((parsed.totalPengeluaran / parsed.totalPendapatan) * 100).toFixed(1)))
+                              : 0,
+                        },
+                      ].map((row) => (
+                        <div key={row.label} className="rounded-xl bg-slate-50/75 px-3 py-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-2 font-semibold text-slate-700">
+                              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: row.color }} />
+                              {row.label}
+                            </span>
+                            <span className="font-bold tabular-nums text-slate-900">
+                              {formatRp(row.value)}{" "}
+                              <span className="text-[11px] font-semibold text-slate-400">
+                                ({row.pct.toFixed(1)}%)
+                              </span>
+                            </span>
+                          </div>
                         </div>
-                      ) : (
-                        <div
-                          className={`grid gap-3.5 ${
-                            parsed.metodeList.length <= 3
-                              ? "grid-cols-1 sm:grid-cols-3"
-                              : "grid-cols-2 lg:grid-cols-4"
-                          }`}
-                        >
-                          {parsed.metodeList.map((m, idx) => {
-                            const pct = totalMetode > 0 ? ((m.nominal / totalMetode) * 100).toFixed(1) : "0.0";
-                            return (
-                              <div
-                                key={`${m.nama}-${idx}`}
-                                className="dash-card-interactive rounded-xl border border-slate-200/75 bg-slate-50/45 p-4 hover:bg-white"
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Tabel Ringkasan Harian */}
+                <section
+                  className={`overflow-hidden rounded-2xl border border-slate-200/85 bg-white ${CARD_SHADOW_CLS}`}
+                >
+                  <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5">
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                        <CalendarDays className="h-4 w-4" />
+                      </span>
+                      <div>
+                        <h2 className="font-heading text-sm font-extrabold text-slate-900">
+                          Ringkasan Laba Rugi Harian
+                        </h2>
+                        <p className="text-[11px] font-medium text-slate-500">
+                          {parsed.tableNewest.length} hari tercatat pada periode ini
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {parsed.tableNewest.length === 0 ? (
+                    <div className="py-10 text-center text-xs font-medium text-slate-400">
+                      Belum ada rincian harian pada periode ini.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="border-b border-slate-100 bg-slate-50/80 text-slate-600">
+                          <tr>
+                            <th className="px-5 py-3 font-bold">Tanggal</th>
+                            <th className="px-5 py-3 text-right font-bold">Pendapatan</th>
+                            <th className="px-5 py-3 text-right font-bold">Pengeluaran</th>
+                            <th className="px-5 py-3 text-right font-bold">Laba / Rugi</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 tabular-nums">
+                          {parsed.tableNewest.map((h, idx) => (
+                            <tr key={`${h.tanggal}-${idx}`} className="dash-row-hover">
+                              <td className="px-5 py-3 font-semibold text-slate-800">
+                                {formatDateID(h.tanggal)}
+                              </td>
+                              <td className="px-5 py-3 text-right font-semibold text-emerald-600">
+                                {formatRp(h.pemasukan)}
+                              </td>
+                              <td className="px-5 py-3 text-right font-semibold text-brand">
+                                {formatRp(h.pengeluaran)}
+                              </td>
+                              <td
+                                className={`px-5 py-3 text-right font-extrabold ${
+                                  h.laba >= 0 ? "text-emerald-600" : "text-brand"
+                                }`}
                               >
-                                <div className="text-xs font-medium text-slate-500">{m.nama}</div>
-                                <div className="mt-1.5 font-heading text-lg font-extrabold tabular-nums text-slate-900">
-                                  {formatRp(m.nominal)}
-                                </div>
-                                <div className="mt-1 text-[11px] font-semibold text-emerald-600">
-                                  {pct}% dari uang masuk
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </motion.div>
+                                {formatRp(h.laba)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   )}
+                </section>
+              </motion.div>
+            )}
 
-                  {tab === "kategori" && (
-                    <motion.div
-                      key="kategori"
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -4 }}
-                      transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                      className="space-y-2 text-xs"
-                    >
-                      {parsed.kategoriList.length === 0 ? (
-                        <div className="py-8 text-center text-slate-400">
-                          Belum ada rincian kategori pengeluaran pada periode ini.
-                        </div>
-                      ) : (
-                        parsed.kategoriList.map((k, idx) => {
-                          const pct = totalKat > 0 ? Math.round((k.total / totalKat) * 100) : 0;
-                          return (
-                            <div
-                              key={`${k.nama}-${idx}`}
-                              className="dash-row-hover rounded-xl border border-slate-200/75 bg-slate-50/45 px-4 py-3"
-                            >
-                              <div className="flex items-center justify-between gap-3">
-                                <span className="font-semibold text-slate-800">{k.nama}</span>
-                                <span className="font-bold tabular-nums text-brand">
-                                  {formatRp(k.total)}{" "}
-                                  <span className="ml-1 text-[11px] font-medium text-slate-400">({pct}%)</span>
+            {tab === "metode" && (
+              <motion.div
+                key="metode"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                className="grid grid-cols-1 gap-4 lg:grid-cols-12"
+              >
+                <div
+                  className={`rounded-2xl border border-slate-200/85 bg-white p-5 lg:col-span-5 ${CARD_SHADOW_CLS}`}
+                >
+                  <div className="mb-3 flex items-center gap-2.5">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                      <PieChart className="h-4 w-4" />
+                    </span>
+                    <div>
+                      <h2 className="font-heading text-sm font-extrabold text-slate-900">
+                        Komposisi Metode Pembayaran
+                      </h2>
+                      <p className="text-[11px] font-medium text-slate-500">
+                        Proporsi uang masuk tiap metode bayar
+                      </p>
+                    </div>
+                  </div>
+                  <AnalyticsDonutChart
+                    centerLabel="Masuk"
+                    showLegend={false}
+                    slices={metodeDonutSlices}
+                  />
+                </div>
+
+                <div
+                  className={`rounded-2xl border border-slate-200/85 bg-white p-5 lg:col-span-7 ${CARD_SHADOW_CLS}`}
+                >
+                  <div className="mb-4 flex items-center gap-2.5">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                      <CreditCard className="h-4 w-4" />
+                    </span>
+                    <div>
+                      <h2 className="font-heading text-sm font-extrabold text-slate-900">
+                        Rincian Metode Pembayaran
+                      </h2>
+                      <p className="text-[11px] font-medium text-slate-500">
+                        Total {formatRp(parsed.totalMetode)} dari {parsed.metodeList.length} metode
+                      </p>
+                    </div>
+                  </div>
+
+                  {parsed.metodeList.length === 0 ? (
+                    <div className="py-10 text-center text-xs font-medium text-slate-400">
+                      Belum ada rincian metode pembayaran pada periode ini.
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5 text-xs">
+                      {parsed.metodeList.map((m, idx) => {
+                        const pct =
+                          parsed.totalMetode > 0
+                            ? Number(((m.nominal / parsed.totalMetode) * 100).toFixed(1))
+                            : 0;
+                        const color = DONUT_PALETTE[idx % DONUT_PALETTE.length];
+                        return (
+                          <div
+                            key={`${m.nama}-${idx}`}
+                            className="dash-row-hover rounded-xl border border-slate-200/75 bg-slate-50/45 px-4 py-3"
+                          >
+                            <div className="flex items-center justify-between gap-3">
+                              <span className="inline-flex items-center gap-2 font-bold text-slate-800">
+                                <span
+                                  className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                  style={{ backgroundColor: color }}
+                                />
+                                {m.nama}
+                              </span>
+                              <span className="font-extrabold tabular-nums text-slate-900">
+                                {formatRp(m.nominal)}{" "}
+                                <span className="ml-1 text-[11px] font-semibold text-slate-400">
+                                  ({pct.toFixed(1)}%)
                                 </span>
-                              </div>
-                              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/70">
-                                <div className="h-full rounded-full bg-brand/80" style={{ width: `${pct}%` }} />
-                              </div>
+                              </span>
                             </div>
-                          );
-                        })
-                      )}
-                    </motion.div>
+                            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/75">
+                              <div
+                                className="h-full rounded-full"
+                                style={{ width: `${Math.max(2, pct)}%`, backgroundColor: color }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   )}
+                </div>
+              </motion.div>
+            )}
 
-                  {tab === "harian" && (
-                    <motion.div
-                      key="harian"
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -4 }}
-                      transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                    >
-                      {parsed.harianList.length === 0 ? (
-                        <div className="py-8 text-center text-xs text-slate-400">
-                          Belum ada rincian harian pada periode ini.
-                        </div>
-                      ) : (
-                        <div className="overflow-x-auto rounded-xl border border-slate-200/80">
-                          <table className="w-full text-left text-xs">
-                            <thead className="border-b border-slate-100 bg-slate-50/80 text-slate-500">
-                              <tr>
-                                <th className="px-4 py-3 font-semibold">Tanggal</th>
-                                <th className="px-4 py-3 text-right font-semibold">Pemasukan</th>
-                                <th className="px-4 py-3 text-right font-semibold">Pengeluaran</th>
-                                <th className="px-4 py-3 text-right font-semibold">Laba / Rugi</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100 tabular-nums">
-                              {parsed.harianList.map((h, idx) => (
-                                <tr key={`${h.tanggal}-${idx}`} className="dash-row-hover">
-                                  <td className="px-4 py-3 font-medium text-slate-800">{h.tanggal}</td>
-                                  <td className="px-4 py-3 text-right text-slate-700">{formatRp(h.pemasukan)}</td>
-                                  <td className="px-4 py-3 text-right text-brand">{formatRp(h.pengeluaran)}</td>
-                                  <td
-                                    className={`px-4 py-3 text-right font-bold ${
-                                      h.laba >= 0 ? "text-emerald-600" : "text-brand"
-                                    }`}
-                                  >
-                                    {formatRp(h.laba)}
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      )}
-                    </motion.div>
+            {tab === "kategori" && (
+              <motion.div
+                key="kategori"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                className="grid grid-cols-1 gap-4 lg:grid-cols-12"
+              >
+                <div
+                  className={`rounded-2xl border border-slate-200/85 bg-white p-5 lg:col-span-5 ${CARD_SHADOW_CLS}`}
+                >
+                  <div className="mb-3 flex items-center gap-2.5">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-rose-50 text-brand">
+                      <PieChart className="h-4 w-4" />
+                    </span>
+                    <div>
+                      <h2 className="font-heading text-sm font-extrabold text-slate-900">
+                        Distribusi Pengeluaran
+                      </h2>
+                      <p className="text-[11px] font-medium text-slate-500">
+                        Proporsi biaya operasional per kategori
+                      </p>
+                    </div>
+                  </div>
+                  <AnalyticsDonutChart
+                    centerLabel="Biaya"
+                    showLegend={false}
+                    slices={kategoriDonutSlices}
+                  />
+                </div>
+
+                <div
+                  className={`rounded-2xl border border-slate-200/85 bg-white p-5 lg:col-span-7 ${CARD_SHADOW_CLS}`}
+                >
+                  <div className="mb-4 flex items-center gap-2.5">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-rose-50 text-brand">
+                      <TrendingDown className="h-4 w-4" />
+                    </span>
+                    <div>
+                      <h2 className="font-heading text-sm font-extrabold text-slate-900">
+                        Rincian Kategori Pengeluaran
+                      </h2>
+                      <p className="text-[11px] font-medium text-slate-500">
+                        Total {formatRp(parsed.totalKat)} dari {parsed.kategoriList.length} kategori
+                      </p>
+                    </div>
+                  </div>
+
+                  {parsed.kategoriList.length === 0 ? (
+                    <div className="py-10 text-center text-xs font-medium text-slate-400">
+                      Belum ada rincian kategori pengeluaran pada periode ini.
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5 text-xs">
+                      {parsed.kategoriList.map((k, idx) => {
+                        const pct =
+                          parsed.totalKat > 0
+                            ? Number(((k.total / parsed.totalKat) * 100).toFixed(1))
+                            : 0;
+                        const color = DONUT_PALETTE[idx % DONUT_PALETTE.length];
+                        return (
+                          <div
+                            key={`${k.id}-${idx}`}
+                            className="dash-row-hover rounded-xl border border-slate-200/75 bg-slate-50/45 px-4 py-3"
+                          >
+                            <div className="flex items-center justify-between gap-3">
+                              <span className="inline-flex items-center gap-2 font-bold text-slate-800">
+                                <span
+                                  className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                  style={{ backgroundColor: color }}
+                                />
+                                {k.nama}
+                              </span>
+                              <span className="font-extrabold tabular-nums text-brand">
+                                {formatRp(k.total)}{" "}
+                                <span className="ml-1 text-[11px] font-semibold text-slate-400">
+                                  ({pct.toFixed(1)}%)
+                                </span>
+                              </span>
+                            </div>
+                            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/75">
+                              <div
+                                className="h-full rounded-full"
+                                style={{ width: `${Math.max(2, pct)}%`, backgroundColor: color }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   )}
-                </AnimatePresence>
-              </div>
-            </section>
-          </MotionSection>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </>
       )}
     </div>

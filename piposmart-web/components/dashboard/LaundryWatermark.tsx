@@ -1,4 +1,30 @@
-export type WatermarkVariant = "laundry" | "sales" | "wallet" | "receipt" | "done";
+import {
+  AlertTriangle,
+  CalendarCheck,
+  CircleDollarSign,
+  Clock,
+  Crown,
+  Layers,
+  Package,
+  Trophy,
+  Users,
+} from "lucide-react";
+
+export type WatermarkVariant =
+  | "laundry"
+  | "sales"
+  | "wallet"
+  | "receipt"
+  | "done"
+  | "profit"
+  | "package"
+  | "clock"
+  | "calendar"
+  | "alert"
+  | "trophy"
+  | "crown"
+  | "users"
+  | "layers";
 
 type WatermarkProps = { className?: string };
 
@@ -108,6 +134,24 @@ export function CardWatermark({
       return <ReceiptWatermark className={className} />;
     case "done":
       return <DoneWatermark className={className} />;
+    case "profit":
+      return <CircleDollarSign aria-hidden="true" strokeWidth={1.35} className={className} />;
+    case "package":
+      return <Package aria-hidden="true" strokeWidth={1.35} className={className} />;
+    case "clock":
+      return <Clock aria-hidden="true" strokeWidth={1.35} className={className} />;
+    case "calendar":
+      return <CalendarCheck aria-hidden="true" strokeWidth={1.35} className={className} />;
+    case "alert":
+      return <AlertTriangle aria-hidden="true" strokeWidth={1.35} className={className} />;
+    case "trophy":
+      return <Trophy aria-hidden="true" strokeWidth={1.35} className={className} />;
+    case "crown":
+      return <Crown aria-hidden="true" strokeWidth={1.35} className={className} />;
+    case "users":
+      return <Users aria-hidden="true" strokeWidth={1.35} className={className} />;
+    case "layers":
+      return <Layers aria-hidden="true" strokeWidth={1.35} className={className} />;
     default:
       return <LaundryWatermark className={className} />;
   }

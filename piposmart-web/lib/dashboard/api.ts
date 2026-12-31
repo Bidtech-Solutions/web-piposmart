@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { getDemoAuthContext, isDemoModeEnabled, isDemoToken } from "./demo";
 import {
   normalizeOutlet,
+  type AccountStatus,
   type DashboardUser,
   type OutletItem,
 } from "./permissions";
@@ -16,6 +17,40 @@ function normalizeApiUrl(raw: string): string {
   if (!trimmed) return "";
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
   return `https://${trimmed}`;
+}
+
+function isLocalHostname(rawUrl: string): boolean {
+  try {
+    const host = new URL(normalizeApiUrl(rawUrl)).hostname.toLowerCase();
+    return (
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "::1" ||
+      host === "host.docker.internal"
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Menentukan apakah request keluar ke PipoSmart API perlu ditandatangani Ed25519 (JWKS).
+ * - Production (`https://piposmart.com`): selalu bertanda tangan.
+ * - Lokal (`localhost:3000`) -> Go API lokal (`localhost:8081`): tetap bertanda tangan.
+ * - Lokal (`localhost:3000`) -> API remote (`api-dev.piposmart.com` / `api.piposmart.com`):
+ *   lewati signature agar tidak ditolak 401 karena kunci lokal tidak ada di JWKS publik.
+ */
+function shouldSignRequest(targetBaseUrl: string): boolean {
+  const override = process.env.PIPO_SIGN_REQUESTS?.trim().toLowerCase();
+  if (override === "true" || override === "1") return true;
+  if (override === "false" || override === "0") return false;
+
+  const siteUrl = process.env.SITE_URL?.trim() || "http://localhost:3000";
+  const isLocalApp = process.env.NODE_ENV !== "production" || isLocalHostname(siteUrl);
+  if (isLocalApp && !isLocalHostname(targetBaseUrl)) {
+    return false;
+  }
+  return true;
 }
 
 export function pipoDevApiBaseUrl(): string | null {
@@ -78,12 +113,15 @@ export async function pipoApiFetch(
     }
   }
 
-  const sigHeaders = signApiRequest({
-    method,
-    requestURI: fullPath,
-    clientIP,
-    body: bodyBuf,
-  });
+  const targetBaseUrl = pipoApiBaseUrl(init?.apiEnv);
+  const sigHeaders = shouldSignRequest(targetBaseUrl)
+    ? signApiRequest({
+        method,
+        requestURI: fullPath,
+        clientIP,
+        body: bodyBuf,
+      })
+    : {};
 
   const reqHeaders: Record<string, string> = {
     Accept: "application/json",
@@ -99,7 +137,7 @@ export async function pipoApiFetch(
     reqHeaders.Authorization = `Bearer ${init.token}`;
   }
 
-  const res = await fetch(`${pipoApiBaseUrl(init?.apiEnv)}${fullPath}`, {
+  const res = await fetch(`${targetBaseUrl}${fullPath}`, {
     method,
     headers: reqHeaders,
     body: method === "GET" || method === "HEAD" ? undefined : new Uint8Array(bodyBuf),
@@ -120,6 +158,7 @@ export async function getDashboardAuthContext(): Promise<{
   user: DashboardUser;
   outlets: ReturnType<typeof normalizeOutlet>[];
   activeOutlet: ReturnType<typeof normalizeOutlet> | null;
+  accountStatus: AccountStatus | null;
   token: string;
   apiEnv: ApiEnv;
 } | null> {
@@ -129,7 +168,20 @@ export async function getDashboardAuthContext(): Promise<{
   if (isDemoToken(session.token)) {
     if (!isDemoModeEnabled()) return null;
     const demoCtx = getDemoAuthContext(session.token);
-    return demoCtx ? { ...demoCtx, apiEnv: "prod" } : null;
+    return demoCtx
+      ? {
+          ...demoCtx,
+          accountStatus: {
+            status: "ACTIVE",
+            planCode: "PRO",
+            planName: "PRO (Demo)",
+            expiresAt: null,
+            daysLeft: 30,
+            hadMembership: true,
+          },
+          apiEnv: "prod",
+        }
+      : null;
   }
 
   const apiEnv: ApiEnv = session.apiEnv === "dev" ? "dev" : "prod";
@@ -168,5 +220,25 @@ export async function getDashboardAuthContext(): Promise<{
   const outlets = rawOutlets.map(normalizeOutlet).filter((o) => o.id !== "");
   const activeOutlet = outlets.find((o) => o.id === user.outletId) ?? outlets[0] ?? null;
 
-  return { user, outlets, activeOutlet, token: session.token, apiEnv };
+  let accountStatus: AccountStatus | null = null;
+  if (activeOutlet?.id) {
+    const subRes = await pipoApiFetch(
+      `/subscriptions/status?outlet_id=${encodeURIComponent(activeOutlet.id)}`,
+      { token: session.token, apiEnv },
+    ).catch(() => null);
+    const subData = subRes?.ok ? (subRes.json?.data as Record<string, unknown> | undefined) : undefined;
+    const access = (subData?.access ?? subData) as Record<string, unknown> | undefined;
+    if (access && typeof access.status === "string" && access.status.trim() !== "") {
+      accountStatus = {
+        status: access.status.trim().toUpperCase(),
+        planCode: String(access.plan_code ?? "").trim().toUpperCase(),
+        planName: String(access.plan_nama ?? "").trim(),
+        expiresAt: typeof access.expires_at === "string" ? access.expires_at : null,
+        daysLeft: typeof access.days_left === "number" ? access.days_left : Number(access.days_left ?? 0) || 0,
+        hadMembership: Boolean(access.had_membership),
+      };
+    }
+  }
+
+  return { user, outlets, activeOutlet, accountStatus, token: session.token, apiEnv };
 }

@@ -15,6 +15,15 @@ export type DashboardUser = {
   permissions: PermissionMap;
 };
 
+export type AccountStatus = {
+  status: "ACTIVE" | "TRIAL" | "EXPIRED" | string;
+  planCode: string;
+  planName: string;
+  expiresAt: string | null;
+  daysLeft: number;
+  hadMembership: boolean;
+};
+
 export type OutletItem = {
   ot_id?: string;
   id?: string;

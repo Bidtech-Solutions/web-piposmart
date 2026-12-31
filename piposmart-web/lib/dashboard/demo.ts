@@ -721,29 +721,43 @@ export function handleDemoApiRequest(params: {
   // --- 2. Laporan Analisa Omset (Pertumbuhan Bulanan) ---
   if (path === "finance/omset-growth") {
     const monthsParam = Number(params.searchParams.get("months") ?? "12");
-    const allMonths = [
-      { periode: "2026-01", bulan: "Jan 2026", label: "Jan", total_omset: Math.round(17_850_000 * mult), jumlah_order: Math.round(205 * mult), pertumbuhan_persen: 2.1 },
-      { periode: "2026-02", bulan: "Feb 2026", label: "Feb", total_omset: Math.round(18_420_000 * mult), jumlah_order: Math.round(212 * mult), pertumbuhan_persen: 3.2 },
-      { periode: "2026-03", bulan: "Mar 2026", label: "Mar", total_omset: Math.round(19_650_000 * mult), jumlah_order: Math.round(226 * mult), pertumbuhan_persen: 6.7 },
-      { periode: "2026-04", bulan: "Apr 2026", label: "Apr", total_omset: Math.round(19_120_000 * mult), jumlah_order: Math.round(219 * mult), pertumbuhan_persen: -2.7 },
-      { periode: "2026-05", bulan: "Mei 2026", label: "Mei", total_omset: Math.round(20_480_000 * mult), jumlah_order: Math.round(234 * mult), pertumbuhan_persen: 7.1 },
-      { periode: "2026-06", bulan: "Jun 2026", label: "Jun", total_omset: Math.round(20_540_000 * mult), jumlah_order: Math.round(238 * mult), pertumbuhan_persen: 0.3 },
-      { periode: "2026-07", bulan: "Jul 2026", label: "Jul", total_omset: Math.round(21_400_000 * mult), jumlah_order: Math.round(248 * mult), pertumbuhan_persen: 4.2 },
-      { periode: "2026-08", bulan: "Agu 2026", label: "Agu", total_omset: Math.round(22_850_000 * mult), jumlah_order: Math.round(264 * mult), pertumbuhan_persen: 6.8 },
-      { periode: "2026-09", bulan: "Sep 2026", label: "Sep", total_omset: Math.round(23_900_000 * mult), jumlah_order: Math.round(271 * mult), pertumbuhan_persen: 4.6 },
-      { periode: "2026-10", bulan: "Okt 2026", label: "Okt", total_omset: Math.round(25_640_000 * mult), jumlah_order: Math.round(290 * mult), pertumbuhan_persen: 7.3 },
-      { periode: "2026-11", bulan: "Nov 2026", label: "Nov", total_omset: Math.round(24_820_000 * mult), jumlah_order: Math.round(281 * mult), pertumbuhan_persen: -3.2 },
-      { periode: "2026-12", bulan: "Des 2026", label: "Des", total_omset: Math.round(28_450_000 * mult), jumlah_order: Math.round(318 * mult), pertumbuhan_persen: 14.6 },
+    const rawMonths = [
+      { periode: "2026-01", label: "Januari 2026", total_omset: Math.round(17_850_000 * mult), total_transaksi: Math.round(205 * mult) },
+      { periode: "2026-02", label: "Februari 2026", total_omset: Math.round(18_420_000 * mult), total_transaksi: Math.round(212 * mult) },
+      { periode: "2026-03", label: "Maret 2026", total_omset: Math.round(19_650_000 * mult), total_transaksi: Math.round(226 * mult) },
+      { periode: "2026-04", label: "April 2026", total_omset: Math.round(19_120_000 * mult), total_transaksi: Math.round(219 * mult) },
+      { periode: "2026-05", label: "Mei 2026", total_omset: Math.round(20_480_000 * mult), total_transaksi: Math.round(234 * mult) },
+      { periode: "2026-06", label: "Juni 2026", total_omset: Math.round(20_540_000 * mult), total_transaksi: Math.round(238 * mult) },
+      { periode: "2026-07", label: "Juli 2026", total_omset: Math.round(21_400_000 * mult), total_transaksi: Math.round(248 * mult) },
+      { periode: "2026-08", label: "Agustus 2026", total_omset: Math.round(22_850_000 * mult), total_transaksi: Math.round(264 * mult) },
+      { periode: "2026-09", label: "September 2026", total_omset: Math.round(23_900_000 * mult), total_transaksi: Math.round(271 * mult) },
+      { periode: "2026-10", label: "Oktober 2026", total_omset: Math.round(25_640_000 * mult), total_transaksi: Math.round(290 * mult) },
+      { periode: "2026-11", label: "November 2026", total_omset: Math.round(24_820_000 * mult), total_transaksi: Math.round(281 * mult) },
+      { periode: "2026-12", label: "Desember 2026", total_omset: Math.round(28_450_000 * mult), total_transaksi: Math.round(318 * mult) },
     ];
-    const items = monthsParam === 6 ? allMonths.slice(-6) : allMonths;
+    const enriched = rawMonths.map((m, idx) => {
+      const prev = idx > 0 ? rawMonths[idx - 1].total_omset : 0;
+      const growthNominal = idx > 0 ? m.total_omset - prev : 0;
+      const growthPersen = idx > 0 && prev > 0 ? Number(((growthNominal / prev) * 100).toFixed(1)) : 0;
+      return {
+        ...m,
+        bulan: m.label,
+        jumlah_order: m.total_transaksi,
+        growth_nominal: growthNominal,
+        growth_persen: growthPersen,
+        pertumbuhan_persen: growthPersen,
+      };
+    });
+    const sliced = monthsParam === 6 ? enriched.slice(-6) : enriched;
+    const items = [...sliced].reverse(); // Terbaru di indeks 0 (selaras GetOmsetGrowth backend)
     return {
       status: 200,
       body: {
         status: true,
         data: {
-          omset_bulan_ini: items[items.length - 1].total_omset,
-          omset_bulan_lalu: items[items.length - 2].total_omset,
-          pertumbuhan_persen: items[items.length - 1].pertumbuhan_persen,
+          omset_bulan_ini: items[0].total_omset,
+          omset_bulan_lalu: items[1]?.total_omset ?? 0,
+          pertumbuhan_persen: items[0].growth_persen,
           rata_rata_bulanan: Math.round(items.reduce((a, b) => a + b.total_omset, 0) / items.length),
           items,
         },
@@ -751,65 +765,548 @@ export function handleDemoApiRequest(params: {
     };
   }
 
-  // --- 3. Laporan Pengeluaran ---
-  if (path === "finance/report-expense" || path === "finance/report-expense/category") {
+  // --- 3. Laporan Pengeluaran (selaras report-expense, /category, /detail mobile) ---
+  if (
+    path === "finance/report-expense" ||
+    path === "finance/report-expense/category" ||
+    path === "finance/report-expense/detail"
+  ) {
+    const demoExpenseDetails = [
+      {
+        id: "exp-demo-01",
+        keterangan: "Pembelian Deterjen Cair 20L x 3 Jerigen",
+        nama: "Pembelian Deterjen Cair 20L x 3 Jerigen",
+        kategori_id: "kat-bahan",
+        kategori_nama: "Bahan Baku & Chemical",
+        total: Math.round(780_000 * mult),
+        jumlah: Math.round(780_000 * mult),
+        tanggal: isoDaysAgo(0),
+        user_update_nama: "Budi Santoso",
+        user_update_type: "user",
+        bukti: [] as string[],
+      },
+      {
+        id: "exp-demo-02",
+        keterangan: "Isi Ulang Gas LPG 12 Kg (2 Tabung Dryer)",
+        nama: "Isi Ulang Gas LPG 12 Kg (2 Tabung Dryer)",
+        kategori_id: "kat-utilitas",
+        kategori_nama: "Utilitas (Listrik, Air, Gas)",
+        total: Math.round(420_000 * mult),
+        jumlah: Math.round(420_000 * mult),
+        tanggal: isoDaysAgo(0),
+        user_update_nama: "Rina Kasir",
+        user_update_type: "pegawai",
+        bukti: [] as string[],
+      },
+      {
+        id: "exp-demo-03",
+        keterangan: "Plastik Packing Laundry Roll 40x60 & Hanger",
+        nama: "Plastik Packing Laundry Roll 40x60 & Hanger",
+        kategori_id: "kat-kemasan",
+        kategori_nama: "Kemasan & Operasional",
+        total: Math.round(245_000 * mult),
+        jumlah: Math.round(245_000 * mult),
+        tanggal: isoDaysAgo(1),
+        user_update_nama: "Rina Kasir",
+        user_update_type: "pegawai",
+        bukti: [] as string[],
+      },
+      {
+        id: "exp-demo-04",
+        keterangan: "Parfum Laundry Sakura & Downy 10L",
+        nama: "Parfum Laundry Sakura & Downy 10L",
+        kategori_id: "kat-bahan",
+        kategori_nama: "Bahan Baku & Chemical",
+        total: Math.round(520_000 * mult),
+        jumlah: Math.round(520_000 * mult),
+        tanggal: isoDaysAgo(2),
+        user_update_nama: "Budi Santoso",
+        user_update_type: "user",
+        bukti: [] as string[],
+      },
+      {
+        id: "exp-demo-05",
+        keterangan: "Tagihan Listrik PLN Outlet Utama",
+        nama: "Tagihan Listrik PLN Outlet Utama",
+        kategori_id: "kat-utilitas",
+        kategori_nama: "Utilitas (Listrik, Air, Gas)",
+        total: Math.round(1_240_000 * mult),
+        jumlah: Math.round(1_240_000 * mult),
+        tanggal: isoDaysAgo(3),
+        user_update_nama: "Budi Santoso",
+        user_update_type: "user",
+        bukti: [] as string[],
+      },
+      {
+        id: "exp-demo-06",
+        keterangan: "Servis Berkala & Belt Mesin Pengering #2",
+        nama: "Servis Berkala & Belt Mesin Pengering #2",
+        kategori_id: "kat-mesin",
+        kategori_nama: "Perawatan Mesin",
+        total: Math.round(450_000 * mult),
+        jumlah: Math.round(450_000 * mult),
+        tanggal: isoDaysAgo(4),
+        user_update_nama: "Dedi Operator",
+        user_update_type: "pegawai",
+        bukti: [] as string[],
+      },
+      {
+        id: "exp-demo-07",
+        keterangan: "Gaji & Bonus Mingguan Tim Produksi",
+        nama: "Gaji & Bonus Mingguan Tim Produksi",
+        kategori_id: "kat-gaji",
+        kategori_nama: "Gaji & Bonus Karyawan",
+        total: Math.round(2_400_000 * mult),
+        jumlah: Math.round(2_400_000 * mult),
+        tanggal: isoDaysAgo(5),
+        user_update_nama: "Budi Santoso",
+        user_update_type: "user",
+        bukti: [] as string[],
+      },
+      {
+        id: "exp-demo-08",
+        keterangan: "Pelembut Pakaian & Pemutih Oksi 10L",
+        nama: "Pelembut Pakaian & Pemutih Oksi 10L",
+        kategori_id: "kat-bahan",
+        kategori_nama: "Bahan Baku & Chemical",
+        total: Math.round(390_000 * mult),
+        jumlah: Math.round(390_000 * mult),
+        tanggal: isoDaysAgo(6),
+        user_update_nama: "Rina Kasir",
+        user_update_type: "pegawai",
+        bukti: [] as string[],
+      },
+      {
+        id: "exp-demo-09",
+        keterangan: "Tagihan Air PDAM & Filter Air",
+        nama: "Tagihan Air PDAM & Filter Air",
+        kategori_id: "kat-utilitas",
+        kategori_nama: "Utilitas (Listrik, Air, Gas)",
+        total: Math.round(365_000 * mult),
+        jumlah: Math.round(365_000 * mult),
+        tanggal: isoDaysAgo(8),
+        user_update_nama: "Budi Santoso",
+        user_update_type: "user",
+        bukti: [] as string[],
+      },
+      {
+        id: "exp-demo-10",
+        keterangan: "Kertas Struk Thermal 58mm (2 Dus) & Nota",
+        nama: "Kertas Struk Thermal 58mm (2 Dus) & Nota",
+        kategori_id: "kat-kemasan",
+        kategori_nama: "Kemasan & Operasional",
+        total: Math.round(185_000 * mult),
+        jumlah: Math.round(185_000 * mult),
+        tanggal: isoDaysAgo(10),
+        user_update_nama: "Rina Kasir",
+        user_update_type: "pegawai",
+        bukti: [] as string[],
+      },
+      {
+        id: "exp-demo-11",
+        keterangan: "Gaji Pokok & Tunjangan Karyawan",
+        nama: "Gaji Pokok & Tunjangan Karyawan",
+        kategori_id: "kat-gaji",
+        kategori_nama: "Gaji & Bonus Karyawan",
+        total: Math.round(2_400_000 * mult),
+        jumlah: Math.round(2_400_000 * mult),
+        tanggal: isoDaysAgo(14),
+        user_update_nama: "Budi Santoso",
+        user_update_type: "user",
+        bukti: [] as string[],
+      },
+      {
+        id: "exp-demo-12",
+        keterangan: "Ganti Selang Boiler Setrika Uap",
+        nama: "Ganti Selang Boiler Setrika Uap",
+        kategori_id: "kat-mesin",
+        kategori_nama: "Perawatan Mesin",
+        total: Math.round(175_000 * mult),
+        jumlah: Math.round(175_000 * mult),
+        tanggal: isoDaysAgo(16),
+        user_update_nama: "Dedi Operator",
+        user_update_type: "pegawai",
+        bukti: [] as string[],
+      },
+    ];
+
+    const startParam = params.searchParams.get("start_date") ?? "";
+    const endParam = params.searchParams.get("end_date") ?? "";
+    const katParam = params.searchParams.get("kategori_id") ?? "";
+
+    const byDateRange = demoExpenseDetails.filter((item) => {
+      const ymd = item.tanggal.slice(0, 10);
+      if (startParam && ymd < startParam) return false;
+      if (endParam && ymd > endParam) return false;
+      return true;
+    });
+    const scoped = byDateRange.length > 0 ? byDateRange : demoExpenseDetails;
+
+    if (path === "finance/report-expense/category") {
+      const map = new Map<string, { id_kategori: string; nama_kategori: string; total_nominal: number }>();
+      for (const item of scoped) {
+        const cur = map.get(item.kategori_id) ?? {
+          id_kategori: item.kategori_id,
+          nama_kategori: item.kategori_nama,
+          total_nominal: 0,
+        };
+        cur.total_nominal += item.total;
+        map.set(item.kategori_id, cur);
+      }
+      const categories = Array.from(map.values()).sort((a, b) => b.total_nominal - a.total_nominal);
+      return { status: 200, body: { status: true, data: categories } };
+    }
+
+    if (path === "finance/report-expense/detail") {
+      const filtered = katParam ? scoped.filter((x) => x.kategori_id === katParam) : scoped;
+      const totalNominal = filtered.reduce((acc, x) => acc + x.total, 0);
+      return {
+        status: 200,
+        body: {
+          status: true,
+          data: {
+            data: filtered,
+            total: filtered.length,
+            header: {
+              total_transaksi: filtered.length,
+              total_nominal: totalNominal,
+            },
+            page: 1,
+            limit: 100,
+          },
+        },
+      };
+    }
+
+    // finance/report-expense (summary + list harian)
+    const totalExpense = scoped.reduce((acc, x) => acc + x.total, 0);
+    const catTotals = new Map<string, number>();
+    const dayMap = new Map<string, { tanggal: string; total: number; total_transaksi: number }>();
+    for (const item of scoped) {
+      catTotals.set(item.kategori_nama, (catTotals.get(item.kategori_nama) ?? 0) + item.total);
+      const day = item.tanggal.slice(0, 10);
+      const cur = dayMap.get(day) ?? { tanggal: day, total: 0, total_transaksi: 0 };
+      cur.total += item.total;
+      cur.total_transaksi += 1;
+      dayMap.set(day, cur);
+    }
+    let topKat = "—";
+    let topKatNom = 0;
+    for (const [k, v] of catTotals.entries()) {
+      if (v > topKatNom) {
+        topKat = k;
+        topKatNom = v;
+      }
+    }
+    const listByDate = Array.from(dayMap.values()).sort((a, b) => b.tanggal.localeCompare(a.tanggal));
+
     return {
       status: 200,
       body: {
         status: true,
         data: {
-          total_pengeluaran: Math.round(9_340_000 * mult),
-          jumlah_catatan: 18,
-          rata_rata_per_hari: Math.round(311_333 * mult),
-          items: [
-            { kategori: "Gaji & Bonus Karyawan", jumlah_catatan: 4, total_biaya: Math.round(4_800_000 * mult) },
-            { kategori: "Deterjen, Parfum & Plastik", jumlah_catatan: 6, total_biaya: Math.round(2_150_000 * mult) },
-            { kategori: "Listrik, Air & Gas Dryer", jumlah_catatan: 5, total_biaya: Math.round(1_790_000 * mult) },
-            { kategori: "Perawatan Mesin", jumlah_catatan: 3, total_biaya: Math.round(600_000 * mult) },
-          ],
+          summary: {
+            total_expense: totalExpense,
+            total_transaksi: scoped.length,
+            kategori_terbesar: topKat,
+            nominal_kategori_terbesar: topKatNom,
+          },
+          list: listByDate,
+          page: 1,
+          limit: 90,
+          total: listByDate.length,
+          total_pages: 1,
+          has_more: false,
         },
       },
     };
   }
 
-  // --- 4. Laporan Pendapatan ---
-  if (path === "finance/report-income" || path === "finance/report-income/methods") {
+  // --- 4. Laporan Pendapatan (selaras report-income, /methods, /detail mobile) ---
+  if (path === "finance/report-income/methods") {
+    return {
+      status: 200,
+      body: {
+        status: true,
+        data: [
+          { id: "mp-qris", nama: "QRIS" },
+          { id: "mp-tunai", nama: "Tunai" },
+          { id: "mp-transfer", nama: "Transfer Bank" },
+          { id: "mp-topup", nama: "Top Up Deposit" },
+        ],
+      },
+    };
+  }
+
+  if (path === "finance/report-income/detail") {
+    const metodeParam = (params.searchParams.get("metode") ?? "QRIS").trim();
+    const startParam = params.searchParams.get("start_date") ?? ymdDaysAgo(0);
+    const prefix = isBranch2 ? "TRX/MGD/2612" : "TRX/KMG/2612";
+    const rows = [
+      {
+        id: "inc-det-1",
+        invoice: `${prefix}18`,
+        pelanggan_nama: isBranch2 ? "Nadia Kusuma" : "Siti Rahmawati",
+        nominal: Math.round(145_000 * mult),
+        sumber: metodeParam.toLowerCase().includes("deposit") ? "Top Up Deposit" : "Pelunasan Nota",
+        tanggal: `${startParam}T10:25:00+07:00`,
+      },
+      {
+        id: "inc-det-2",
+        invoice: `${prefix}21`,
+        pelanggan_nama: isBranch2 ? "Hendra Gunawan" : "Andi Pratama",
+        nominal: Math.round(98_000 * mult),
+        sumber: metodeParam.toLowerCase().includes("deposit") ? "Top Up Deposit" : "Bayar Langsung",
+        tanggal: `${startParam}T13:40:00+07:00`,
+      },
+      {
+        id: "inc-det-3",
+        invoice: `${prefix}24`,
+        pelanggan_nama: isBranch2 ? "Dewi Sartika" : "Kartika Dewi",
+        nominal: Math.round(210_000 * mult),
+        sumber: metodeParam.toLowerCase().includes("deposit") ? "Pemakaian Deposit" : "DP Transaksi",
+        tanggal: `${startParam}T16:15:00+07:00`,
+      },
+    ];
     return {
       status: 200,
       body: {
         status: true,
         data: {
-          total_pendapatan: Math.round(25_920_000 * mult),
-          tunai: Math.round(10_420_000 * mult),
-          qris: Math.round(11_850_000 * mult),
-          transfer_bank: Math.round(3_650_000 * mult),
-          items: [
-            { metode: "QRIS Statis / Dinamis", jumlah_transaksi: Math.round(142 * mult), total_masuk: Math.round(11_850_000 * mult) },
-            { metode: "Tunai (Cash)", jumlah_transaksi: Math.round(119 * mult), total_masuk: Math.round(10_420_000 * mult) },
-            { metode: "Transfer BCA / Mandiri", jumlah_transaksi: Math.round(39 * mult), total_masuk: Math.round(3_650_000 * mult) },
-          ],
+          data: rows,
+          total: rows.length,
+          page: 1,
+          limit: 100,
         },
       },
     };
   }
 
-  // --- 5. Laporan Deposit ---
+  if (path === "finance/report-income") {
+    const startParam = params.searchParams.get("start_date") ?? "";
+    const endParam = params.searchParams.get("end_date") ?? "";
+    const metodeParam = (params.searchParams.get("metode") ?? "").trim().toLowerCase();
+
+    const rawDays = [
+      { offset: 0, qris: 1_240_000, tunai: 960_000, transfer: 420_000, topup: 300_000, depUse: 185_000 },
+      { offset: 1, qris: 1_580_000, tunai: 1_120_000, transfer: 480_000, topup: 350_000, depUse: 210_000 },
+      { offset: 2, qris: 1_190_000, tunai: 890_000, transfer: 360_000, topup: 250_000, depUse: 140_000 },
+      { offset: 3, qris: 1_420_000, tunai: 1_050_000, transfer: 510_000, topup: 400_000, depUse: 260_000 },
+      { offset: 4, qris: 1_080_000, tunai: 840_000, transfer: 310_000, topup: 200_000, depUse: 115_000 },
+      { offset: 5, qris: 1_360_000, tunai: 980_000, transfer: 390_000, topup: 300_000, depUse: 190_000 },
+      { offset: 6, qris: 1_490_000, tunai: 1_140_000, transfer: 460_000, topup: 500_000, depUse: 230_000 },
+    ].map((d) => {
+      const tanggal = ymdDaysAgo(d.offset);
+      const allBreakdown = [
+        { nama: "QRIS", nominal: Math.round(d.qris * mult), info: false },
+        { nama: "Tunai", nominal: Math.round(d.tunai * mult), info: false },
+        { nama: "Transfer Bank", nominal: Math.round(d.transfer * mult), info: false },
+        { nama: "Top Up Deposit", nominal: Math.round(d.topup * mult), info: false },
+        { nama: "Pemakaian Deposit Rupiah", nominal: Math.round(d.depUse * mult), info: true },
+      ];
+      const breakdown = metodeParam
+        ? allBreakdown.filter((b) => b.nama.toLowerCase().includes(metodeParam))
+        : allBreakdown;
+      const total_harian = breakdown.filter((b) => !b.info).reduce((a, b) => a + b.nominal, 0);
+      return { tanggal, total_harian, breakdown };
+    });
+
+    const filteredDays = rawDays.filter((d) => {
+      if (startParam && d.tanggal < startParam) return false;
+      if (endParam && d.tanggal > endParam) return false;
+      return true;
+    });
+    const list = filteredDays.length > 0 ? filteredDays : [rawDays[0]];
+    const totalIncome = list.reduce((acc, d) => acc + d.total_harian, 0);
+
+    return {
+      status: 200,
+      body: {
+        status: true,
+        data: {
+          header: {
+            total_income: totalIncome,
+          },
+          list,
+          page: 1,
+          limit: 90,
+          total: list.length,
+          total_pages: 1,
+          has_more: false,
+        },
+      },
+    };
+  }
+
+  // --- 5. Laporan Deposit (selaras deposit_report_service.go mobile) ---
   if (path === "finance/report-deposit") {
+    const actParam = (params.searchParams.get("activity_type") ?? "").trim().toUpperCase();
+    const typeParam = (params.searchParams.get("deposit_type") ?? "").trim().toUpperCase();
+
+    const allEntries = [
+      {
+        id: "dep-demo-01",
+        activity_type: "TOP_UP",
+        deposit_type: "RUPIAH",
+        amount: Math.round(500_000 * mult),
+        paid_amount: Math.round(500_000 * mult),
+        discount_amount: 0,
+        balance_before: Math.round(390_000 * mult),
+        balance_after: Math.round(890_000 * mult),
+        customer_id: "cust-1",
+        customer_name: "Kartika Dewi",
+        customer_kode: "PLG-001",
+        reference_id: "DEP-2612-001",
+        payment_method: "QRIS",
+        note: "Top Up Member VIP",
+        created_by_name: "Rina Kasir",
+        created_at: isoDaysAgo(0, 10),
+      },
+      {
+        id: "dep-demo-02",
+        activity_type: "USAGE",
+        deposit_type: "RUPIAH",
+        amount: Math.round(68_000 * mult),
+        paid_amount: 0,
+        discount_amount: 0,
+        balance_before: Math.round(350_000 * mult),
+        balance_after: Math.round(282_000 * mult),
+        customer_id: "cust-2",
+        customer_name: "Andi Pratama",
+        customer_kode: "PLG-002",
+        reference_id: isBranch2 ? "TRX/MGD/261201" : "TRX/KMG/261201",
+        payment_method: "Deposit",
+        note: "Pemakaian Cuci Komplit Express",
+        created_by_name: "Rina Kasir",
+        created_at: isoDaysAgo(0, 13),
+      },
+      {
+        id: "dep-demo-03",
+        activity_type: "TOP_UP",
+        deposit_type: "KG",
+        amount: 25,
+        paid_amount: Math.round(175_000 * mult),
+        discount_amount: 0,
+        balance_before: 10,
+        balance_after: 35,
+        customer_id: "cust-3",
+        customer_name: "Siti Rahmawati",
+        customer_kode: "PLG-003",
+        reference_id: "DEP-2612-002",
+        payment_method: "Transfer Bank",
+        note: "Top Up Paket Hemat 25 Kg",
+        created_by_name: "Budi Santoso",
+        created_at: isoDaysAgo(1, 11),
+      },
+      {
+        id: "dep-demo-04",
+        activity_type: "USAGE",
+        deposit_type: "KG",
+        amount: 6.5,
+        paid_amount: 0,
+        discount_amount: 0,
+        balance_before: 35,
+        balance_after: 28.5,
+        customer_id: "cust-3",
+        customer_name: "Siti Rahmawati",
+        customer_kode: "PLG-003",
+        reference_id: isBranch2 ? "TRX/MGD/261202" : "TRX/KMG/261202",
+        payment_method: "Deposit Kg",
+        note: "Cuci Lipat Reguler 6.5 Kg",
+        created_by_name: "Rina Kasir",
+        created_at: isoDaysAgo(1, 15),
+      },
+      {
+        id: "dep-demo-05",
+        activity_type: "TOP_UP",
+        deposit_type: "RUPIAH",
+        amount: Math.round(200_000 * mult),
+        paid_amount: Math.round(200_000 * mult),
+        discount_amount: 0,
+        balance_before: 0,
+        balance_after: Math.round(200_000 * mult),
+        customer_id: "cust-4",
+        customer_name: "Maya Putri",
+        customer_kode: "PLG-004",
+        reference_id: "DEP-2612-003",
+        payment_method: "Tunai",
+        note: "Top Up Reguler",
+        created_by_name: "Rina Kasir",
+        created_at: isoDaysAgo(2, 14),
+      },
+      {
+        id: "dep-demo-06",
+        activity_type: "REFUND",
+        deposit_type: "RUPIAH",
+        amount: Math.round(50_000 * mult),
+        paid_amount: 0,
+        discount_amount: 0,
+        balance_before: Math.round(200_000 * mult),
+        balance_after: Math.round(150_000 * mult),
+        customer_id: "cust-4",
+        customer_name: "Maya Putri",
+        customer_kode: "PLG-004",
+        reference_id: "REF-2612-001",
+        payment_method: "Tunai",
+        note: "Penarikan sebagian saldo deposit",
+        created_by_name: "Budi Santoso",
+        created_at: isoDaysAgo(2, 16),
+      },
+    ];
+
+    const list = allEntries.filter((e) => {
+      if (actParam && e.activity_type !== actParam) return false;
+      if (typeParam && e.deposit_type !== typeParam) return false;
+      return true;
+    });
+
+    const topUpRupiah = list
+      .filter((e) => e.activity_type === "TOP_UP" && e.deposit_type === "RUPIAH")
+      .reduce((a, b) => a + b.amount, 0);
+    const topUpKg = list
+      .filter((e) => e.activity_type === "TOP_UP" && e.deposit_type === "KG")
+      .reduce((a, b) => a + b.amount, 0);
+    const usageRupiah = list
+      .filter((e) => e.activity_type === "USAGE" && e.deposit_type === "RUPIAH")
+      .reduce((a, b) => a + b.amount, 0);
+    const usageKg = list
+      .filter((e) => e.activity_type === "USAGE" && e.deposit_type === "KG")
+      .reduce((a, b) => a + b.amount, 0);
+    const refundRupiah = list
+      .filter((e) => e.activity_type === "REFUND" && e.deposit_type === "RUPIAH")
+      .reduce((a, b) => a + b.amount, 0);
+    const refundKg = list
+      .filter((e) => e.activity_type === "REFUND" && e.deposit_type === "KG")
+      .reduce((a, b) => a + b.amount, 0);
+
     return {
       status: 200,
       body: {
         status: true,
         data: {
-          total_topup_deposit: Math.round(4_250_000 * mult),
-          total_pemakaian_deposit: Math.round(3_120_000 * mult),
-          sisa_saldo_member: Math.round(5_840_000 * mult),
-          jumlah_aktivitas: 24,
-          items: [
-            { pelanggan: "Siti Rahmawati", jenis: "Top Up Paket 50 Kg", nominal: 350_000, saldo_akhir: 620_000 },
-            { pelanggan: "Andi Pratama", jenis: "Pemakaian Nota", nominal: -68_000, saldo_akhir: 282_000 },
-            { pelanggan: "Kartika Dewi", jenis: "Top Up Member VIP", nominal: 500_000, saldo_akhir: 890_000 },
-            { pelanggan: "Maya Putri", jenis: "Top Up Reguler", nominal: 200_000, saldo_akhir: 150_000 },
-          ],
+          header: {
+            total_entries: list.length,
+            total_top_up: topUpRupiah,
+            total_usage: usageRupiah,
+            total_refund: refundRupiah,
+            total_top_up_rupiah: topUpRupiah,
+            total_top_up_kg: topUpKg,
+            total_usage_rupiah: usageRupiah,
+            total_usage_kg: usageKg,
+            total_refund_rupiah: refundRupiah,
+            total_refund_kg: refundKg,
+            customers_active: Math.round(28 * mult),
+            top_up_count: list.filter((e) => e.activity_type === "TOP_UP").length,
+            usage_count: list.filter((e) => e.activity_type === "USAGE").length,
+            current_rupiah: Math.round(5_840_000 * mult),
+            current_kg: Number((142.5 * mult).toFixed(1)),
+          },
+          list,
+          total: list.length,
+          page: 1,
+          limit: 100,
+          total_pages: 1,
+          has_more: false,
         },
       },
     };
@@ -830,32 +1327,153 @@ export function handleDemoApiRequest(params: {
     };
   }
 
-  // --- 6. Laporan Piutang ---
+  // --- 6. Laporan Piutang (selaras GetPiutangReport Go API & mobile) ---
   if (path === "finance/report-piutang") {
+    const searchParam = (params.searchParams.get("search") ?? "").trim().toLowerCase();
+    const prefix = isBranch2 ? "TRX/MGD/2612" : "TRX/KMG/2612";
+
+    const rawJatuhTempo = [
+      {
+        tr_id: "pt-jt-01",
+        tr_invoice: `${prefix}01`,
+        pelanggan: { pl_nama: "Hotel Boutique Kemang", pl_nohp: "0811-8899-0011" },
+        tr_total: Math.round(2_850_000 * mult),
+        dp_amount: Math.round(1_000_000 * mult),
+        sisa_bayar: Math.round(1_850_000 * mult),
+        tr_created: isoDaysAgo(6, 9),
+        tr_estimate: isoDaysAgo(2, 17),
+      },
+      {
+        tr_id: "pt-jt-02",
+        tr_invoice: `${prefix}06`,
+        pelanggan: { pl_nama: "Lina Marlina", pl_nohp: "0812-3344-5566" },
+        tr_total: Math.round(148_000 * mult),
+        dp_amount: Math.round(50_000 * mult),
+        sisa_bayar: Math.round(98_000 * mult),
+        tr_created: isoDaysAgo(5, 11),
+        tr_estimate: isoDaysAgo(1, 18),
+      },
+      {
+        tr_id: "pt-jt-03",
+        tr_invoice: `${prefix}09`,
+        pelanggan: { pl_nama: "Bambang Wijaya", pl_nohp: "0813-7788-9900" },
+        tr_total: Math.round(220_000 * mult),
+        dp_amount: 0,
+        sisa_bayar: Math.round(220_000 * mult),
+        tr_created: isoDaysAgo(4, 15),
+        tr_estimate: isoDaysAgo(1, 12),
+      },
+    ];
+
+    const rawBelumJatuhTempo = [
+      {
+        tr_id: "pt-bjt-01",
+        tr_invoice: `${prefix}14`,
+        pelanggan: { pl_nama: "Rizky Hidayat", pl_nohp: "0878-2211-8899" },
+        tr_total: Math.round(125_000 * mult),
+        dp_amount: Math.round(50_000 * mult),
+        sisa_bayar: Math.round(75_000 * mult),
+        tr_created: isoDaysAgo(1, 10),
+        tr_estimate: isoDaysAgo(-1, 17),
+      },
+      {
+        tr_id: "pt-bjt-02",
+        tr_invoice: `${prefix}17`,
+        pelanggan: { pl_nama: "Andi Pratama", pl_nohp: "0812-5567-2233" },
+        tr_total: Math.round(68_000 * mult),
+        dp_amount: 0,
+        sisa_bayar: Math.round(68_000 * mult),
+        tr_created: isoDaysAgo(0, 9),
+        tr_estimate: isoDaysAgo(-2, 17),
+      },
+    ];
+
+    const matchSearch = (item: (typeof rawJatuhTempo)[number]) =>
+      !searchParam ||
+      item.tr_invoice.toLowerCase().includes(searchParam) ||
+      item.pelanggan.pl_nama.toLowerCase().includes(searchParam) ||
+      item.pelanggan.pl_nohp.toLowerCase().includes(searchParam);
+
+    const jatuhTempo = rawJatuhTempo.filter(matchSearch);
+    const belumJatuhTempo = rawBelumJatuhTempo.filter(matchSearch);
+
+    const totalJt = jatuhTempo.reduce((a, b) => a + b.sisa_bayar, 0);
+    const totalBjt = belumJatuhTempo.reduce((a, b) => a + b.sisa_bayar, 0);
+
     return {
       status: 200,
       body: {
         status: true,
         data: {
-          total_piutang: Math.round(2_530_000 * mult),
-          jumlah_nota_belum_lunas: Math.round(14 * mult),
-          rata_rata_piutang: Math.round(180_714 * mult),
-          items: [
-            { nota: isBranch2 ? "TRX/MGD/261201" : "TRX/KMG/261201", pelanggan: "Andi Pratama", total_nota: 68_000, sudah_bayar: 0, sisa_piutang: 68_000 },
-            { nota: isBranch2 ? "TRX/MGD/261203" : "TRX/KMG/261203", pelanggan: "Rizky Hidayat", total_nota: 125_000, sudah_bayar: 50_000, sisa_piutang: 75_000 },
-            { nota: isBranch2 ? "TRX/MGD/261206" : "TRX/KMG/261206", pelanggan: "Lina Marlina", total_nota: 38_000, sudah_bayar: 0, sisa_piutang: 38_000 },
-            { nota: isBranch2 ? "TRX/MGD/261198" : "TRX/KMG/261198", pelanggan: "Hotel Boutique Kemang", total_nota: 2_850_000, sudah_bayar: 1_000_000, sisa_piutang: 1_850_000 },
-          ],
+          summary: {
+            total_jatuh_tempo: totalJt,
+            count_jatuh_tempo: jatuhTempo.length,
+            total_belum_jatuh_tempo: totalBjt,
+            count_belum_jatuh_tempo: belumJatuhTempo.length,
+          },
+          jatuh_tempo: jatuhTempo,
+          belum_jatuh_tempo: belumJatuhTempo,
+          page: 1,
+          limit: 100,
+          total: jatuhTempo.length + belumJatuhTempo.length,
+          total_pages: 1,
+          has_more: false,
         },
       },
     };
   }
 
-  // --- 7 & 8. Laporan Laba & Rugi + Keuntungan ---
+  // --- 7 & 8. Laporan Laba & Rugi + Keuntungan (selaras Go API finance_service.go) ---
   if (path === "finance/report-profit-loss") {
-    const pendapatan = Math.round(25_920_000 * mult);
-    const pengeluaran = Math.round(9_340_000 * mult);
-    const bebanOperasional = Math.round(8_960_000 * mult);
+    const startParam = params.searchParams.get("start_date") ?? "";
+    const endParam = params.searchParams.get("end_date") ?? "";
+    const todayYmd = ymdDaysAgo(0);
+    // Bedakan skala saat periode sebelumnya (perbandingan KeuntunganReportClient) atau Hari Ini
+    const isPrevPeriod = Boolean(endParam && endParam < ymdDaysAgo(0) && startParam && startParam === endParam);
+    const isSingleDay = Boolean(startParam && endParam && startParam === endParam);
+    const rangeFactor = isPrevPeriod ? 0.11 : isSingleDay && startParam === todayYmd ? 0.125 : endParam && endParam < ymdDaysAgo(6) ? 0.91 : 1;
+    const m = mult * rangeFactor;
+
+    const totalOmset = Math.round(28_450_000 * m);
+    const pendapatan = Math.round(25_920_000 * m);
+    const pengeluaran = Math.round(8_960_000 * m);
+    const topUpDeposit = Math.round(3_120_000 * m);
+    const refund = Math.round(380_000 * m);
+    const labaRugi = pendapatan - pengeluaran;
+    const totalTransaksi = Math.max(1, Math.round(318 * m));
+
+    const allDaily = [
+      { date: ymdDaysAgo(6), income: Math.round(3_120_000 * mult), expense: Math.round(1_180_000 * mult) },
+      { date: ymdDaysAgo(5), income: Math.round(2_890_000 * mult), expense: Math.round(920_000 * mult) },
+      { date: ymdDaysAgo(4), income: Math.round(2_480_000 * mult), expense: Math.round(1_050_000 * mult) },
+      { date: ymdDaysAgo(3), income: Math.round(3_150_000 * mult), expense: Math.round(890_000 * mult) },
+      { date: ymdDaysAgo(2), income: Math.round(2_740_000 * mult), expense: Math.round(810_000 * mult) },
+      { date: ymdDaysAgo(1), income: Math.round(3_510_000 * mult), expense: Math.round(960_000 * mult) },
+      { date: ymdDaysAgo(0), income: Math.round(2_920_000 * mult), expense: Math.round(830_000 * mult) },
+    ].map((d) => ({
+      date: d.date,
+      tanggal: d.date,
+      income: d.income,
+      pemasukan: d.income,
+      expense: d.expense,
+      pengeluaran: d.expense,
+      laba_rugi: d.income - d.expense,
+    }));
+
+    const scopedDaily = allDaily.filter((d) => {
+      if (startParam && d.date < startParam) return false;
+      if (endParam && d.date > endParam) return false;
+      return true;
+    });
+    const detailPendapatan = scopedDaily.length > 0 ? scopedDaily : [allDaily[allDaily.length - 1]];
+
+    const detailPengeluaran = [
+      { id: "cat-1", nama: "Gaji & Bonus Karyawan", nominal: Math.round(4_600_000 * m), total: Math.round(4_600_000 * m) },
+      { id: "cat-2", nama: "Bahan Baku & Chemical", nominal: Math.round(2_050_000 * m), total: Math.round(2_050_000 * m) },
+      { id: "cat-3", nama: "Utilitas (Listrik, Air, Gas)", nominal: Math.round(1_710_000 * m), total: Math.round(1_710_000 * m) },
+      { id: "cat-4", nama: "Perawatan Mesin", nominal: Math.round(600_000 * m), total: Math.round(600_000 * m) },
+    ];
+
     return {
       status: 200,
       body: {
@@ -863,35 +1481,34 @@ export function handleDemoApiRequest(params: {
         data: {
           total_pendapatan: pendapatan,
           total_pengeluaran: pengeluaran,
-          beban_operasional: bebanOperasional,
-          laba_bersih: pendapatan - pengeluaran,
-          margin_persen: Number((((pendapatan - pengeluaran) / pendapatan) * 100).toFixed(1)),
+          beban_operasional: pengeluaran,
+          laba_bersih: labaRugi,
+          margin_persen: pendapatan > 0 ? Number(((labaRugi / pendapatan) * 100).toFixed(1)) : 0,
           summary: {
+            // Key asli Go API
+            total_omset: totalOmset,
+            total_income: pendapatan,
+            total_expense: pengeluaran,
+            total_deposit_topup: topUpDeposit,
+            total_refund: refund,
+            laba_rugi: labaRugi,
+            total_transaksi: totalTransaksi,
+            // Alias kompatibilitas
             total_pendapatan: pendapatan,
             total_pengeluaran: pengeluaran,
-            beban_operasional: bebanOperasional,
-            laba_bersih: pendapatan - pengeluaran,
+            beban_operasional: pengeluaran,
+            laba_bersih: labaRugi,
           },
           metode_pembayaran: [
-            { nama: "QRIS", nominal: Math.round(11_850_000 * mult), jumlah_transaksi: Math.round(142 * mult) },
-            { nama: "Tunai (Cash)", nominal: Math.round(10_420_000 * mult), jumlah_transaksi: Math.round(119 * mult) },
-            { nama: "Transfer Bank", nominal: Math.round(3_650_000 * mult), jumlah_transaksi: Math.round(39 * mult) },
+            { nama: "QRIS", nominal: Math.round(10_420_000 * m), jumlah_transaksi: Math.max(1, Math.round(142 * m)) },
+            { nama: "Tunai (Cash)", nominal: Math.round(8_930_000 * m), jumlah_transaksi: Math.max(1, Math.round(119 * m)) },
+            { nama: "Transfer Bank", nominal: Math.round(3_450_000 * m), jumlah_transaksi: Math.max(1, Math.round(39 * m)) },
+            { nama: "Top Up Deposit", nominal: topUpDeposit, jumlah_transaksi: Math.max(1, Math.round(17 * m)) },
           ],
-          kategori_pengeluaran: [
-            { id: "cat-1", nama: "Gaji & Bonus Karyawan", total: Math.round(4_800_000 * mult) },
-            { id: "cat-2", nama: "Deterjen, Parfum & Plastik", total: Math.round(2_150_000 * mult) },
-            { id: "cat-3", nama: "Listrik, Air & Gas Dryer", total: Math.round(1_790_000 * mult) },
-            { id: "cat-4", nama: "Perawatan Mesin", total: Math.round(600_000 * mult) },
-          ],
-          harian: [
-            { tanggal: ymdDaysAgo(6), pemasukan: Math.round(3_120_000 * mult), pengeluaran: Math.round(1_180_000 * mult), laba_rugi: Math.round(1_940_000 * mult) },
-            { tanggal: ymdDaysAgo(5), pemasukan: Math.round(2_890_000 * mult), pengeluaran: Math.round(920_000 * mult), laba_rugi: Math.round(1_970_000 * mult) },
-            { tanggal: ymdDaysAgo(4), pemasukan: Math.round(2_480_000 * mult), pengeluaran: Math.round(1_050_000 * mult), laba_rugi: Math.round(1_430_000 * mult) },
-            { tanggal: ymdDaysAgo(3), pemasukan: Math.round(3_150_000 * mult), pengeluaran: Math.round(890_000 * mult), laba_rugi: Math.round(2_260_000 * mult) },
-            { tanggal: ymdDaysAgo(2), pemasukan: Math.round(2_740_000 * mult), pengeluaran: Math.round(810_000 * mult), laba_rugi: Math.round(1_930_000 * mult) },
-            { tanggal: ymdDaysAgo(1), pemasukan: Math.round(3_510_000 * mult), pengeluaran: Math.round(960_000 * mult), laba_rugi: Math.round(2_550_000 * mult) },
-            { tanggal: ymdDaysAgo(0), pemasukan: Math.round(2_920_000 * mult), pengeluaran: Math.round(830_000 * mult), laba_rugi: Math.round(2_090_000 * mult) },
-          ],
+          detail_pengeluaran: detailPengeluaran,
+          kategori_pengeluaran: detailPengeluaran,
+          detail_pendapatan: detailPendapatan,
+          harian: detailPendapatan,
         },
       },
     };
@@ -927,70 +1544,280 @@ export function handleDemoApiRequest(params: {
     };
   }
 
-  // --- 9. Semua Transaksi ---
-  if (path === "report/transactions" || path === "report/transactions/summary") {
-    const orders = getDemoOrders(isBranch2);
+  // --- 9. Semua Transaksi (selaras report_service.go) ---
+  if (path === "report/transactions/summary") {
     return {
       status: 200,
       body: {
         status: true,
         data: {
-          total_order: Math.round(318 * mult),
-          total_nilai: Math.round(28_450_000 * mult),
-          lunas_count: Math.round(284 * mult),
-          belum_lunas_count: Math.round(34 * mult),
-          items: orders.map((o) => ({
-            nota: o.trx_id,
-            pelanggan: o.pelanggan_nama,
-            layanan: o.layanan,
-            status: o.status_pesanan,
-            pembayaran: o.status_pembayaran,
-            total: o.trx_total,
-          })),
+          belum_diambil: isBranch2 ? 5 : 8,
+          sudah_diambil: isBranch2 ? 19 : 27,
+          selesai: isBranch2 ? 24 : 35,
         },
       },
     };
   }
 
-  // --- 10. Ringkasan Layanan ---
+  if (path === "report/transactions") {
+    const statusOrderParam = (params.searchParams.get("status_order") ?? params.searchParams.get("status") ?? "").trim().toLowerCase();
+    const statusPayParam = (params.searchParams.get("status_pembayaran") ?? "").trim().toLowerCase();
+    const customerIdParam = (params.searchParams.get("customer_id") ?? "").trim();
+    const q = (params.searchParams.get("search") ?? "").trim().toLowerCase();
+    const prefix = isBranch2 ? "TRX/MGD/2612" : "TRX/KMG/2612";
+
+    const allTrx = [
+      {
+        id: `${prefix}01`,
+        status_order: "Diterima",
+        status_pembayaran: "Belum Lunas",
+        dp_amount: 0,
+        total_akhir: Math.round(68_000 * mult),
+        metode_pembayaran: "",
+        kasir_name: "Rina Lestari",
+        created_at: isoDaysAgo(0, 9),
+        tr_estimate: isoDaysAgo(-1, 17),
+        pelanggan_id: "cust-5",
+        pelanggan: { id: "cust-5", nama: "Andi Pratama", no_hp: "0812-5567-2233", jenis_kelamin: "Laki-laki" },
+      },
+      {
+        id: `${prefix}02`,
+        status_order: "Selesai",
+        status_pembayaran: "Lunas",
+        dp_amount: Math.round(145_000 * mult),
+        total_akhir: Math.round(145_000 * mult),
+        metode_pembayaran: "QRIS",
+        kasir_name: "Rina Lestari",
+        created_at: isoDaysAgo(0, 11),
+        tr_estimate: isoDaysAgo(0, 17),
+        pelanggan_id: "cust-1",
+        pelanggan: { id: "cust-1", nama: "Kartika Dewi", no_hp: "0813-4421-9001", jenis_kelamin: "Perempuan" },
+      },
+      {
+        id: `${prefix}03`,
+        status_order: "Diproses",
+        status_pembayaran: "DP",
+        dp_amount: Math.round(50_000 * mult),
+        total_akhir: Math.round(125_000 * mult),
+        metode_pembayaran: "Transfer Bank",
+        kasir_name: "Ahmad Fauzi",
+        created_at: isoDaysAgo(1, 10),
+        tr_estimate: isoDaysAgo(-1, 16),
+        pelanggan_id: "cust-2",
+        pelanggan: { id: "cust-2", nama: "Siti Rahmawati", no_hp: "0812-3310-8821", jenis_kelamin: "Perempuan" },
+      },
+      {
+        id: `${prefix}04`,
+        status_order: "Siap Diambil",
+        status_pembayaran: "Lunas",
+        dp_amount: Math.round(92_000 * mult),
+        total_akhir: Math.round(92_000 * mult),
+        metode_pembayaran: "Deposit Rupiah",
+        kasir_name: "Rina Lestari",
+        created_at: isoDaysAgo(1, 14),
+        tr_estimate: isoDaysAgo(0, 16),
+        pelanggan_id: "cust-3",
+        pelanggan: { id: "cust-3", nama: "Arief Wicaksono", no_hp: "0857-9912-4410", jenis_kelamin: "Laki-laki" },
+      },
+      {
+        id: `${prefix}05`,
+        status_order: "Selesai",
+        status_pembayaran: "Lunas",
+        dp_amount: Math.round(210_000 * mult),
+        total_akhir: Math.round(210_000 * mult),
+        metode_pembayaran: "Tunai",
+        kasir_name: "Rina Lestari",
+        created_at: isoDaysAgo(2, 13),
+        tr_estimate: isoDaysAgo(1, 17),
+        pelanggan_id: "cust-1",
+        pelanggan: { id: "cust-1", nama: "Kartika Dewi", no_hp: "0813-4421-9001", jenis_kelamin: "Perempuan" },
+      },
+      {
+        id: `${prefix}06`,
+        status_order: "Selesai",
+        status_pembayaran: "Lunas",
+        dp_amount: Math.round(115_000 * mult),
+        total_akhir: Math.round(115_000 * mult),
+        metode_pembayaran: "QRIS",
+        kasir_name: "Ahmad Fauzi",
+        created_at: isoDaysAgo(3, 15),
+        tr_estimate: isoDaysAgo(2, 17),
+        pelanggan_id: "cust-4",
+        pelanggan: { id: "cust-4", nama: "Dimas Saputra", no_hp: "0811-7723-1120", jenis_kelamin: "Laki-laki" },
+      },
+      {
+        id: `${prefix}07`,
+        status_order: "Batal",
+        status_pembayaran: "Belum Lunas",
+        dp_amount: 0,
+        total_akhir: Math.round(75_000 * mult),
+        metode_pembayaran: "",
+        kasir_name: "Rina Lestari",
+        created_at: isoDaysAgo(4, 16),
+        tr_estimate: isoDaysAgo(3, 16),
+        pelanggan_id: "cust-6",
+        pelanggan: { id: "cust-6", nama: "Maya Putri", no_hp: "0819-4433-2211", jenis_kelamin: "Perempuan" },
+      },
+    ];
+
+    const filtered = allTrx.filter((t) => {
+      if (statusOrderParam && t.status_order.toLowerCase() !== statusOrderParam) return false;
+      if (statusPayParam && t.status_pembayaran.toLowerCase() !== statusPayParam) return false;
+      if (customerIdParam && t.pelanggan_id !== customerIdParam) return false;
+      if (
+        q &&
+        !`${t.id} ${t.pelanggan.nama} ${t.pelanggan.no_hp}`.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    const totalPendapatan = filtered
+      .filter((t) => t.status_order !== "Batal")
+      .reduce((a, b) => a + b.total_akhir, 0);
+
+    return {
+      status: 200,
+      body: {
+        status: true,
+        data: {
+          header: {
+            total_transaksi: filtered.length,
+            total_pendapatan: totalPendapatan,
+            trend: "+12%",
+          },
+          data: filtered,
+          total: filtered.length,
+          page: 1,
+          limit: 100,
+        },
+      },
+    };
+  }
+
+  // --- 10. Ringkasan Layanan (selaras ServiceReportResponse Go API) ---
   if (path === "report/services") {
+    const statusMode = (params.searchParams.get("status_order") ?? "include").toLowerCase();
+    const scale = statusMode === "batal" ? 0.06 : statusMode === "exclude" ? 0.94 : 1;
+    const m = mult * scale;
+
+    const list = [
+      {
+        id: "svc-1",
+        nama_layanan: "Cuci Komplit Reguler",
+        nama_kategori: "Kiloan",
+        total_pesanan: Math.max(1, Math.round(148 * m)),
+        qty: Math.max(1, Math.round(520 * m)),
+        satuan: "Kg",
+        total_harga: Math.round(11_440_000 * m),
+      },
+      {
+        id: "svc-2",
+        nama_layanan: "Cuci Komplit Express 6 Jam",
+        nama_kategori: "Kiloan",
+        total_pesanan: Math.max(1, Math.round(74 * m)),
+        qty: Math.max(1, Math.round(215 * m)),
+        satuan: "Kg",
+        total_harga: Math.round(7_525_000 * m),
+      },
+      {
+        id: "svc-3",
+        nama_layanan: "Bed Cover & Selimut",
+        nama_kategori: "Satuan",
+        total_pesanan: Math.max(1, Math.round(41 * m)),
+        qty: Math.max(1, Math.round(52 * m)),
+        satuan: "Pcs",
+        total_harga: Math.round(3_900_000 * m),
+      },
+      {
+        id: "svc-4",
+        nama_layanan: "Dry Clean Jas / Kebaya",
+        nama_kategori: "Satuan",
+        total_pesanan: Math.max(1, Math.round(26 * m)),
+        qty: Math.max(1, Math.round(31 * m)),
+        satuan: "Pcs",
+        total_harga: Math.round(2_790_000 * m),
+      },
+      {
+        id: "svc-5",
+        nama_layanan: "Cuci Karpet Tebal",
+        nama_kategori: "Karpet",
+        total_pesanan: Math.max(1, Math.round(19 * m)),
+        qty: Math.max(1, Math.round(28 * m)),
+        satuan: "m²",
+        total_harga: Math.round(1_680_000 * m),
+      },
+      {
+        id: "svc-6",
+        nama_layanan: "Self Service Koin",
+        nama_kategori: "Koin",
+        total_pesanan: Math.max(1, Math.round(10 * m)),
+        qty: Math.max(1, Math.round(32 * m)),
+        satuan: "Koin",
+        total_harga: Math.round(1_115_000 * m),
+      },
+    ];
+
+    const totalPesanan = list.reduce((a, b) => a + b.total_pesanan, 0);
+    const totalHarga = list.reduce((a, b) => a + b.total_harga, 0);
+    const totalQty = {
+      kg: list.filter((x) => x.satuan === "Kg").reduce((a, b) => a + b.qty, 0),
+      pcs: list.filter((x) => x.satuan === "Pcs").reduce((a, b) => a + b.qty, 0),
+      m: list.filter((x) => x.satuan === "m²").reduce((a, b) => a + b.qty, 0),
+      koin: list.filter((x) => x.satuan === "Koin").reduce((a, b) => a + b.qty, 0),
+    };
+
     return {
       status: 200,
       body: {
         status: true,
         data: {
-          total_layanan_aktif: 6,
-          total_qty: Math.round(942 * mult),
-          total_omset: Math.round(28_450_000 * mult),
-          items: [
-            { nama_layanan: "Cuci Komplit Reguler (Kg)", jumlah_order: Math.round(148 * mult), qty: Math.round(520 * mult), total_omset: Math.round(11_440_000 * mult) },
-            { nama_layanan: "Cuci Komplit Express 6 Jam", jumlah_order: Math.round(74 * mult), qty: Math.round(215 * mult), total_omset: Math.round(7_525_000 * mult) },
-            { nama_layanan: "Bed Cover & Selimut", jumlah_order: Math.round(41 * mult), qty: Math.round(52 * mult), total_omset: Math.round(3_900_000 * mult) },
-            { nama_layanan: "Dry Clean Jas / Kebaya", jumlah_order: Math.round(26 * mult), qty: Math.round(31 * mult), total_omset: Math.round(2_790_000 * mult) },
-            { nama_layanan: "Cuci Sepatu Premium", jumlah_order: Math.round(19 * mult), qty: Math.round(24 * mult), total_omset: Math.round(1_680_000 * mult) },
-            { nama_layanan: "Setrika Uap Saja (Kg)", jumlah_order: Math.round(10 * mult), qty: Math.round(100 * mult), total_omset: Math.round(1_115_000 * mult) },
-          ],
+          header: {
+            total_layanan: list.length,
+            total_pesanan: totalPesanan,
+            total_quantity: totalQty,
+            total_harga: totalHarga,
+          },
+          list,
+          page: 1,
+          limit: 100,
+          total: list.length,
+          total_pages: 1,
+          has_more: false,
         },
       },
     };
   }
 
-  // --- 11 & 12. Laporan Pelanggan & Loyalitas ---
+  // --- 11 & 12. Laporan Pelanggan & Loyalitas (selaras report_customer_service.go) ---
   if (path === "report-customer/coverage") {
+    const sudah = [
+      { pelanggan_id: "cust-1", nama: "Kartika Dewi", no_hp: "0813-4421-9001", kode: "PLG-001", jumlah_nota: 14, total_nilai: Math.round(1_840_000 * mult), last_periode: ymdDaysAgo(0), last_transaksi: ymdDaysAgo(0) },
+      { pelanggan_id: "cust-2", nama: "Siti Rahmawati", no_hp: "0812-3310-8821", kode: "PLG-002", jumlah_nota: 11, total_nilai: Math.round(1_420_000 * mult), last_periode: ymdDaysAgo(1), last_transaksi: ymdDaysAgo(1) },
+      { pelanggan_id: "cust-3", nama: "Arief Wicaksono", no_hp: "0857-9912-4410", kode: "PLG-003", jumlah_nota: 9, total_nilai: Math.round(1_195_000 * mult), last_periode: ymdDaysAgo(1), last_transaksi: ymdDaysAgo(1) },
+      { pelanggan_id: "cust-4", nama: "Dimas Saputra", no_hp: "0811-7723-1120", kode: "PLG-004", jumlah_nota: 8, total_nilai: Math.round(980_000 * mult), last_periode: ymdDaysAgo(3), last_transaksi: ymdDaysAgo(3) },
+      { pelanggan_id: "cust-5", nama: "Andi Pratama", no_hp: "0812-5567-2233", kode: "PLG-005", jumlah_nota: 7, total_nilai: Math.round(845_000 * mult), last_periode: ymdDaysAgo(0), last_transaksi: ymdDaysAgo(0) },
+    ];
+    const belum = [
+      { pelanggan_id: "cust-7", nama: "Dian Sastro", no_hp: "0812-9090-1122", kode: "PLG-007", jumlah_nota: 0, total_nilai: 0, last_periode: null, last_transaksi: ymdDaysAgo(38) },
+      { pelanggan_id: "cust-8", nama: "Rama Wijaya", no_hp: "0813-8181-4455", kode: "PLG-008", jumlah_nota: 0, total_nilai: 0, last_periode: null, last_transaksi: ymdDaysAgo(45) },
+      { pelanggan_id: "cust-9", nama: "Novianti Putri", no_hp: "0856-7171-6677", kode: "PLG-009", jumlah_nota: 0, total_nilai: 0, last_periode: null, last_transaksi: null },
+    ];
     return {
       status: 200,
       body: {
         status: true,
         data: {
-          total_pelanggan: Math.round(214 * mult),
-          pelanggan_aktif_periode: Math.round(138 * mult),
-          repeat_order_count: Math.round(96 * mult),
-          cakupan_persen: "64.5%",
-          items: [
-            { segmen: "Pelanggan Repeat (>3x/bulan)", jumlah_pelanggan: Math.round(48 * mult), total_omset: Math.round(14_900_000 * mult) },
-            { segmen: "Pelanggan Rutin (2-3x/bulan)", jumlah_pelanggan: Math.round(48 * mult), total_omset: Math.round(8_450_000 * mult) },
-            { segmen: "Pelanggan Baru (1x)", jumlah_pelanggan: Math.round(42 * mult), total_omset: Math.round(5_100_000 * mult) },
-          ],
+          start_date: params.searchParams.get("start_date") ?? ymdDaysAgo(30),
+          end_date: params.searchParams.get("end_date") ?? ymdDaysAgo(0),
+          total_pelanggan: sudah.length + belum.length,
+          sudah_count: sudah.length,
+          belum_count: belum.length,
+          total_nota: sudah.reduce((a, b) => a + b.jumlah_nota, 0),
+          total_nilai: sudah.reduce((a, b) => a + b.total_nilai, 0),
+          sudah,
+          belum,
         },
       },
     };
@@ -1002,34 +1829,77 @@ export function handleDemoApiRequest(params: {
       body: {
         status: true,
         data: {
-          pelanggan_baru_periode: Math.round(42 * mult),
-          rata_rata_per_minggu: Math.round(11 * mult),
-          items: [
-            { periode: "Minggu 1", pelanggan_baru: Math.round(9 * mult), pelanggan_kembali: Math.round(31 * mult) },
-            { periode: "Minggu 2", pelanggan_baru: Math.round(11 * mult), pelanggan_kembali: Math.round(34 * mult) },
-            { periode: "Minggu 3", pelanggan_baru: Math.round(10 * mult), pelanggan_kembali: Math.round(38 * mult) },
-            { periode: "Minggu 4", pelanggan_baru: Math.round(12 * mult), pelanggan_kembali: Math.round(41 * mult) },
+          total_pelanggan: Math.round(12 * mult),
+          total_pria: Math.round(5 * mult),
+          total_wanita: Math.round(7 * mult),
+          total_transacting_customers: Math.round(5 * mult),
+          transacting_pria: Math.round(3 * mult),
+          transacting_wanita: Math.round(2 * mult),
+          total_order: Math.round(49 * mult),
+          total_nominal: Math.round(6_280_000 * mult),
+          new_customers: [
+            { tanggal: ymdDaysAgo(1), nama: "Novianti Putri", no_hp: "0856-7171-6677", jenis_kelamin: "Perempuan" },
+            { tanggal: ymdDaysAgo(3), nama: "Bayu Setiawan", no_hp: "0812-6677-8899", jenis_kelamin: "Laki-laki" },
+            { tanggal: ymdDaysAgo(5), nama: "Maya Putri", no_hp: "0819-4433-2211", jenis_kelamin: "Perempuan" },
           ],
+          detail_table: [
+            { tanggal: ymdDaysAgo(5), perempuan: 1, laki_laki: 0, total: 1 },
+            { tanggal: ymdDaysAgo(3), perempuan: 0, laki_laki: 1, total: 1 },
+            { tanggal: ymdDaysAgo(1), perempuan: 1, laki_laki: 0, total: 1 },
+          ],
+          chart_data: [
+            { date: ymdDaysAgo(5), value: 1 },
+            { date: ymdDaysAgo(3), value: 1 },
+            { date: ymdDaysAgo(1), value: 1 },
+          ],
+          transactions: [],
         },
       },
     };
   }
 
   if (path === "report-customer/top") {
+    const genderParam = (params.searchParams.get("jenis_kelamin") ?? "").trim().toLowerCase();
+    const allTop = [
+      { pl_id: "cust-1", pl_nama: "Kartika Dewi", pl_nohp: "0813-4421-9001", pl_jenis_kelamin: "Perempuan", total_order: 14, total_nominal: Math.round(1_840_000 * mult) },
+      { pl_id: "cust-2", pl_nama: "Siti Rahmawati", pl_nohp: "0812-3310-8821", pl_jenis_kelamin: "Perempuan", total_order: 11, total_nominal: Math.round(1_420_000 * mult) },
+      { pl_id: "cust-3", pl_nama: "Arief Wicaksono", pl_nohp: "0857-9912-4410", pl_jenis_kelamin: "Laki-laki", total_order: 9, total_nominal: Math.round(1_195_000 * mult) },
+      { pl_id: "cust-4", pl_nama: "Dimas Saputra", pl_nohp: "0811-7723-1120", pl_jenis_kelamin: "Laki-laki", total_order: 8, total_nominal: Math.round(980_000 * mult) },
+      { pl_id: "cust-5", pl_nama: "Andi Pratama", pl_nohp: "0812-5567-2233", pl_jenis_kelamin: "Laki-laki", total_order: 7, total_nominal: Math.round(845_000 * mult) },
+      { pl_id: "cust-6", pl_nama: "Maya Putri", pl_nohp: "0819-4433-2211", pl_jenis_kelamin: "Perempuan", total_order: 5, total_nominal: Math.round(610_000 * mult) },
+    ];
+
+    const filtered = allTop.filter((c) => {
+      if (!genderParam) return true;
+      const g = c.pl_jenis_kelamin.toLowerCase();
+      if (genderParam === "l" || genderParam.includes("laki") || genderParam.includes("pria")) {
+        return g.includes("laki");
+      }
+      if (genderParam === "p" || genderParam.includes("perempuan") || genderParam.includes("wanita")) {
+        return g.includes("perempuan");
+      }
+      return true;
+    });
+
+    const podium = filtered.slice(0, 3);
+    const others = filtered.slice(3);
     return {
       status: 200,
       body: {
         status: true,
         data: {
-          total_top_pelanggan: 5,
-          total_belanja_top5: Math.round(6_280_000 * mult),
-          items: [
-            { nama: "Kartika Dewi", no_hp: "0813-4421-9001", jumlah_order: 14, total_spent: Math.round(1_840_000 * mult) },
-            { nama: "Siti Rahmawati", no_hp: "0812-3310-8821", jumlah_order: 11, total_spent: Math.round(1_420_000 * mult) },
-            { nama: "Arief Wicaksono", no_hp: "0857-9912-4410", jumlah_order: 9, total_spent: Math.round(1_195_000 * mult) },
-            { nama: "Dimas Saputra", no_hp: "0811-7723-1120", jumlah_order: 8, total_spent: Math.round(980_000 * mult) },
-            { nama: "Andi Pratama", no_hp: "0812-5567-2233", jumlah_order: 7, total_spent: Math.round(845_000 * mult) },
-          ],
+          podium,
+          others,
+          summary: {
+            total_customers: filtered.length,
+            total_order: filtered.reduce((a, b) => a + b.total_order, 0),
+            total_nominal: filtered.reduce((a, b) => a + b.total_nominal, 0),
+          },
+          page: 1,
+          limit: 100,
+          total: filtered.length,
+          total_pages: 1,
+          has_more: false,
         },
       },
     };
@@ -1058,28 +1928,54 @@ export function handleDemoApiRequest(params: {
       body: {
         status: true,
         data: [
-          { pl_nama: "Kartika Dewi", pl_nohp: "0813-4421-9001", pl_alamat: "Kemang Timur No. 12", deposit_balance: 890_000, created_at: isoDaysAgo(90) },
-          { pl_nama: "Siti Rahmawati", pl_nohp: "0812-3310-8821", pl_alamat: "Jl. Bangka Raya No. 7", deposit_balance: 620_000, created_at: isoDaysAgo(75) },
-          { pl_nama: "Andi Pratama", pl_nohp: "0812-5567-2233", pl_alamat: "Apartemen Kemang Village Tower A", deposit_balance: 282_000, created_at: isoDaysAgo(42) },
-          { pl_nama: "Rizky Hidayat", pl_nohp: "0878-2211-8899", pl_alamat: "Jl. Ampera Raya No. 31", deposit_balance: 0, created_at: isoDaysAgo(21) },
-          { pl_nama: "Maya Putri", pl_nohp: "0819-4433-2211", pl_alamat: "Pejaten Barat No. 19", deposit_balance: 150_000, created_at: isoDaysAgo(10) },
+          { id: "cust-1", kode: "PLG-001", nama: "Kartika Dewi", no_hp: "0813-4421-9001", alamat: "Kemang Timur No. 12", jenis_kelamin: "Perempuan", status: 1, created_at: isoDaysAgo(90) },
+          { id: "cust-2", kode: "PLG-002", nama: "Siti Rahmawati", no_hp: "0812-3310-8821", alamat: "Jl. Bangka Raya No. 7", jenis_kelamin: "Perempuan", status: 1, created_at: isoDaysAgo(75) },
+          { id: "cust-3", kode: "PLG-003", nama: "Andi Pratama", no_hp: "0812-5567-2233", alamat: "Apartemen Kemang Village Tower A", jenis_kelamin: "Laki-laki", status: 1, created_at: isoDaysAgo(42) },
+          { id: "cust-4", kode: "PLG-004", nama: "Rizky Hidayat", no_hp: "0878-2211-8899", alamat: "Jl. Ampera Raya No. 31", jenis_kelamin: "Laki-laki", status: 1, created_at: isoDaysAgo(21) },
+          { id: "cust-5", kode: "PLG-005", nama: "Maya Putri", no_hp: "0819-4433-2211", alamat: "Pejaten Barat No. 19", jenis_kelamin: "Perempuan", status: 1, created_at: isoDaysAgo(10) },
         ],
       },
     };
   }
 
-  // --- Operasional (Grup terlipat Opsi A) ---
+  if (path.startsWith("pelanggan/") && path.endsWith("/ringkasan")) {
+    return {
+      status: 200,
+      body: {
+        status: true,
+        data: {
+          total_transaksi: 14,
+          total_nominal: Math.round(1_840_000 * mult),
+        },
+      },
+    };
+  }
+
+  if (path.startsWith("pelanggan/") && path.endsWith("/deposit")) {
+    return {
+      status: 200,
+      body: {
+        status: true,
+        data: {
+          balance_rupiah: Math.round(520_000 * mult),
+          balance_kg: 12.5,
+        },
+      },
+    };
+  }
+
+  // --- Operasional Outlet (selaras model Go API asli) ---
   if (path === "expenses") {
     return {
       status: 200,
       body: {
         status: true,
         data: [
-          { exp_keterangan: "Pembelian Deterjen Cair 20L x 3 Jerigen", kategori_nama: "Bahan Baku", exp_nominal: 780_000, exp_tanggal: isoDaysAgo(1) },
-          { exp_keterangan: "Tagihan Listrik PLN Outlet", kategori_nama: "Utilitas", exp_nominal: 1_240_000, exp_tanggal: isoDaysAgo(3) },
-          { exp_keterangan: "Isi Ulang Gas LPG 12 Kg (4 Tabung)", kategori_nama: "Utilitas", exp_nominal: 840_000, exp_tanggal: isoDaysAgo(4) },
-          { exp_keterangan: "Parfum Laundry Sakura & Downy 10L", kategori_nama: "Bahan Baku", exp_nominal: 520_000, exp_tanggal: isoDaysAgo(6) },
-          { exp_keterangan: "Servis Berkala Mesin Pengering #2", kategori_nama: "Perawatan Mesin", exp_nominal: 350_000, exp_tanggal: isoDaysAgo(9) },
+          { id: "exp-1", judul: "Deterjen Cair 20L", keterangan: "Pembelian 3 jerigen untuk stok mingguan", kategori_nama: "Bahan Baku & Chemical", metode_bayar: "Transfer Bank", kuantitas: 3, satuan: "Jerigen", total: 780_000, tanggal: isoDaysAgo(1), user_update_nama: "Budi Santoso" },
+          { id: "exp-2", judul: "Tagihan Listrik PLN", keterangan: "Listrik operasional outlet bulan ini", kategori_nama: "Utilitas (Listrik, Air, Gas)", metode_bayar: "Transfer Bank", kuantitas: 1, satuan: "Bulan", total: 1_240_000, tanggal: isoDaysAgo(3), user_update_nama: "Budi Santoso" },
+          { id: "exp-3", judul: "Isi Ulang Gas LPG 12 Kg", keterangan: "4 tabung untuk mesin pengering", kategori_nama: "Utilitas (Listrik, Air, Gas)", metode_bayar: "Tunai", kuantitas: 4, satuan: "Tabung", total: 840_000, tanggal: isoDaysAgo(4), user_update_nama: "Rina Lestari" },
+          { id: "exp-4", judul: "Parfum Laundry Sakura", keterangan: "Stok pewangi 10L", kategori_nama: "Bahan Baku & Chemical", metode_bayar: "QRIS", kuantitas: 10, satuan: "Liter", total: 520_000, tanggal: isoDaysAgo(6), user_update_nama: "Rina Lestari" },
+          { id: "exp-5", judul: "Servis Mesin Pengering #2", keterangan: "Ganti belt dan pembersihan burner", kategori_nama: "Perawatan Mesin", metode_bayar: "Tunai", kuantitas: 1, satuan: "Jasa", total: 350_000, tanggal: isoDaysAgo(9), user_update_nama: "Dedi Kurniawan" },
         ],
       },
     };
@@ -1091,11 +1987,11 @@ export function handleDemoApiRequest(params: {
       body: {
         status: true,
         data: [
-          { kexp_nama: "Bahan Baku & Chemical", kexp_status: 1 },
-          { kexp_nama: "Utilitas (Listrik, Air, Gas)", kexp_status: 1 },
-          { kexp_nama: "Gaji & Bonus Karyawan", kexp_status: 1 },
-          { kexp_nama: "Perawatan Mesin", kexp_status: 1 },
-          { kexp_nama: "Promosi & Kemasan", kexp_status: 1 },
+          { id: "kexp-1", nama: "Bahan Baku & Chemical", status: 1 },
+          { id: "kexp-2", nama: "Utilitas (Listrik, Air, Gas)", status: 1 },
+          { id: "kexp-3", nama: "Gaji & Bonus Karyawan", status: 1 },
+          { id: "kexp-4", nama: "Perawatan Mesin", status: 1 },
+          { id: "kexp-5", nama: "Promosi & Kemasan", status: 1 },
         ],
       },
     };
@@ -1107,12 +2003,27 @@ export function handleDemoApiRequest(params: {
       body: {
         status: true,
         data: [
-          { lyn_nama: "Cuci Komplit Reguler", lyn_satuan: "Kg", lyn_durasi: "2 Hari", lyn_harga: 8_000 },
-          { lyn_nama: "Cuci Komplit Express", lyn_satuan: "Kg", lyn_durasi: "6 Jam", lyn_harga: 15_000 },
-          { lyn_nama: "Cuci Kering Lipat", lyn_satuan: "Kg", lyn_durasi: "1 Hari", lyn_harga: 6_500 },
-          { lyn_nama: "Setrika Uap Saja", lyn_satuan: "Kg", lyn_durasi: "1 Hari", lyn_harga: 5_500 },
-          { lyn_nama: "Cuci Bed Cover King", lyn_satuan: "Pcs", lyn_durasi: "2 Hari", lyn_harga: 45_000 },
-          { lyn_nama: "Cuci Sepatu Premium", lyn_satuan: "Pasang", lyn_durasi: "2 Hari", lyn_harga: 55_000 },
+          {
+            id: "ly-kiloan",
+            nama: "Kiloan",
+            proses: "Cuci · Kering · Setrika · Lipat",
+            products: [
+              { id: "jp-1", nama: "Cuci Komplit Reguler", harga: 8_000, satuan: "Kg", durasi: 2, durasi_satuan: "Hari", minimal_order: 3 },
+              { id: "jp-2", nama: "Cuci Komplit Express 6 Jam", harga: 15_000, satuan: "Kg", durasi: 6, durasi_satuan: "Jam", minimal_order: 2 },
+              { id: "jp-3", nama: "Cuci Kering Lipat", harga: 6_500, satuan: "Kg", durasi: 1, durasi_satuan: "Hari", minimal_order: 3 },
+              { id: "jp-4", nama: "Setrika Uap Saja", harga: 5_500, satuan: "Kg", durasi: 1, durasi_satuan: "Hari", minimal_order: 2 },
+            ],
+          },
+          {
+            id: "ly-satuan",
+            nama: "Satuan",
+            proses: "Cuci Khusus · Dry Clean",
+            products: [
+              { id: "jp-5", nama: "Bed Cover King", harga: 45_000, satuan: "Pcs", durasi: 2, durasi_satuan: "Hari", minimal_order: 1 },
+              { id: "jp-6", nama: "Dry Clean Jas / Kebaya", harga: 35_000, satuan: "Pcs", durasi: 2, durasi_satuan: "Hari", minimal_order: 1 },
+              { id: "jp-7", nama: "Cuci Sepatu Premium", harga: 55_000, satuan: "Pasang", durasi: 2, durasi_satuan: "Hari", minimal_order: 1 },
+            ],
+          },
         ],
       },
     };
@@ -1124,11 +2035,11 @@ export function handleDemoApiRequest(params: {
       body: {
         status: true,
         data: [
-          { itm_nama: "Jas / Blazer", itm_harga: 35_000 },
-          { itm_nama: "Gaun / Kebaya", itm_harga: 45_000 },
-          { itm_nama: "Selimut Tebal", itm_harga: 30_000 },
-          { itm_nama: "Boneka Sedang", itm_harga: 25_000 },
-          { itm_nama: "Karpet 2x3 Meter", itm_harga: 90_000 },
+          { id: "it-1", nama: "Jas / Blazer", status: 1 },
+          { id: "it-2", nama: "Gaun / Kebaya", status: 1 },
+          { id: "it-3", nama: "Selimut Tebal", status: 1 },
+          { id: "it-4", nama: "Boneka Sedang", status: 1 },
+          { id: "it-5", nama: "Karpet 2x3 Meter", status: 1 },
         ],
       },
     };
@@ -1140,10 +2051,10 @@ export function handleDemoApiRequest(params: {
       body: {
         status: true,
         data: [
-          { prf_nama: "Sakura Bloom (Gratis)", prf_harga: 0 },
-          { prf_nama: "Ocean Fresh (Gratis)", prf_harga: 0 },
-          { prf_nama: "Downy Passion Premium", prf_harga: 3_000 },
-          { prf_nama: "Snappy Luxury", prf_harga: 3_000 },
+          { ID: "pf-1", Nama: "Sakura Bloom", Status: 1 },
+          { ID: "pf-2", Nama: "Ocean Fresh", Status: 1 },
+          { ID: "pf-3", Nama: "Downy Passion", Status: 1 },
+          { ID: "pf-4", Nama: "Snappy Luxury", Status: 1 },
         ],
       },
     };
@@ -1155,9 +2066,9 @@ export function handleDemoApiRequest(params: {
       body: {
         status: true,
         data: [
-          { dsk_nama: "Promo Member Baru 15%", dsk_tipe: "Persen (%)", dsk_nilai: 15, dsk_status: 1 },
-          { dsk_nama: "Potongan Cuci > 10 Kg", dsk_tipe: "Nominal (Rp)", dsk_nilai: 10_000, dsk_status: 1 },
-          { dsk_nama: "Diskon Akhir Pekan", dsk_tipe: "Persen (%)", dsk_nilai: 10, dsk_status: 0 },
+          { id: "dis-1", nama: "Promo Member Baru 15%", tipe: "Persen", nilai: 15, jadwal_tipe: "rentang_tanggal", tanggal_mulai: ymdDaysAgo(10), tanggal_akhir: ymdDaysAgo(-20), status: 1 },
+          { id: "dis-2", nama: "Potongan Cuci > 10 Kg", tipe: "Nominal", nilai: 10_000, jadwal_tipe: "rentang_tanggal", tanggal_mulai: ymdDaysAgo(30), tanggal_akhir: ymdDaysAgo(-30), status: 1 },
+          { id: "dis-3", nama: "Diskon Jumat Berkah", tipe: "Persen", nilai: 10, jadwal_tipe: "hari_berulang", hari: "5", status: 1 },
         ],
       },
     };
@@ -1169,11 +2080,11 @@ export function handleDemoApiRequest(params: {
       body: {
         status: true,
         data: [
-          { name: "Deterjen Liquid Low Foam", category_name: "Chemical", stock: 42, unit_name: "Liter", min_stock: 15 },
-          { name: "Pelembut & Pewangi Sakura", category_name: "Parfum", stock: 18, unit_name: "Liter", min_stock: 10 },
-          { name: "Plastik Packing 40x60", category_name: "Kemasan", stock: 240, unit_name: "Pcs", min_stock: 100 },
-          { name: "Hanger Kawat Premium", category_name: "Perlengkapan", stock: 85, unit_name: "Pcs", min_stock: 50 },
-          { name: "Stain Remover Kerah & Noda", category_name: "Chemical", stock: 4, unit_name: "Botol", min_stock: 5 },
+          { id: "inv-1", name: "Deterjen Liquid Low Foam", category_name: "Chemical", stock: 42, unit: "Liter", minimum_stock: 15, supplier: "PT Bersih Jaya", pic_name: "Rina Lestari" },
+          { id: "inv-2", name: "Pelembut & Pewangi Sakura", category_name: "Parfum", stock: 18, unit: "Liter", minimum_stock: 10, supplier: "CV Aroma Mandiri", pic_name: "Rina Lestari" },
+          { id: "inv-3", name: "Plastik Packing 40x60", category_name: "Kemasan", stock: 240, unit: "Pcs", minimum_stock: 100, supplier: "Toko Plastik Jaya", pic_name: "Ahmad Fauzi" },
+          { id: "inv-4", name: "Hanger Kawat Premium", category_name: "Perlengkapan", stock: 85, unit: "Pcs", minimum_stock: 50, supplier: "Toko Plastik Jaya", pic_name: "Ahmad Fauzi" },
+          { id: "inv-5", name: "Stain Remover Kerah & Noda", category_name: "Chemical", stock: 4, unit: "Botol", minimum_stock: 5, supplier: "PT Bersih Jaya", pic_name: "Dedi Kurniawan" },
         ],
       },
     };
@@ -1185,9 +2096,9 @@ export function handleDemoApiRequest(params: {
       body: {
         status: true,
         data: [
-          { item_name: "Deterjen Liquid Low Foam", type: "Masuk (Restock)", quantity: 60, note: "Supplier PT Bersih Jaya", created_at: isoDaysAgo(1) },
-          { item_name: "Deterjen Liquid Low Foam", type: "Keluar (Pakai)", quantity: -8, note: "Pemakaian operasional harian", created_at: isoDaysAgo(0) },
-          { item_name: "Plastik Packing 40x60", type: "Keluar (Pakai)", quantity: -45, note: "Packing 45 nota selesai", created_at: isoDaysAgo(0) },
+          { id: "mov-1", item_name: "Deterjen Liquid Low Foam", type: "IN", quantity: 20, stock_before: 22, stock_after: 42, note: "Restock dari supplier", actor_name: "Budi Santoso", created_at: isoDaysAgo(1) },
+          { id: "mov-2", item_name: "Stain Remover Kerah & Noda", type: "OUT", quantity: -2, stock_before: 6, stock_after: 4, note: "Pemakaian harian produksi", actor_name: "Dedi Kurniawan", created_at: isoDaysAgo(0) },
+          { id: "mov-3", item_name: "Plastik Packing 40x60", type: "OUT", quantity: -45, stock_before: 285, stock_after: 240, note: "Packing nota selesai", actor_name: "Rina Lestari", created_at: isoDaysAgo(0) },
         ],
       },
     };
@@ -1198,7 +2109,12 @@ export function handleDemoApiRequest(params: {
       status: 200,
       body: {
         status: true,
-        data: [{ name: "Chemical" }, { name: "Parfum" }, { name: "Kemasan" }, { name: "Perlengkapan" }],
+        data: [
+          { id: "ic-1", name: "Chemical" },
+          { id: "ic-2", name: "Parfum" },
+          { id: "ic-3", name: "Kemasan" },
+          { id: "ic-4", name: "Perlengkapan" },
+        ],
       },
     };
   }
@@ -1209,9 +2125,9 @@ export function handleDemoApiRequest(params: {
       body: {
         status: true,
         data: [
-          { pg_nama: "Rina Lestari", pg_email: "kasir.demo@piposmart.local", pg_nohp: "0812-8800-2202", pg_type: "reguler", pg_status: 1 },
-          { pg_nama: "Ahmad Fauzi", pg_email: "admin.demo@piposmart.local", pg_nohp: "0812-8800-2203", pg_type: "reguler", pg_status: 1 },
-          { pg_nama: "Dedi Kurniawan", pg_email: "produksi.demo@piposmart.local", pg_nohp: "0812-8800-2204", pg_type: "addon", pg_status: 1 },
+          { id: "pg-1", nama: "Rina Lestari", email: "kasir.demo@piposmart.local", nohp: "0812-8800-2202", type: "base", status: 1, all_outlet_access: false, role: { id: "RL-KASIR", nama: "Kasir" } },
+          { id: "pg-2", nama: "Ahmad Fauzi", email: "admin.demo@piposmart.local", nohp: "0812-8800-2203", type: "base", status: 1, all_outlet_access: true, role: { id: "RL-ADMIN", nama: "Admin Outlet" } },
+          { id: "pg-3", nama: "Dedi Kurniawan", email: "produksi.demo@piposmart.local", nohp: "0812-8800-2204", type: "addon", active_until: isoDaysAgo(-45), status: 1, all_outlet_access: false, role: { id: "RL-PROD", nama: "Operator Produksi" } },
         ],
       },
     };
@@ -1223,12 +2139,294 @@ export function handleDemoApiRequest(params: {
       body: {
         status: true,
         data: [
-          { rl_id: "RL-ADMIN", rl_nama: "Admin Outlet" },
-          { rl_id: "RL-KASIR", rl_nama: "Kasir" },
-          { rl_id: "RL-INVESTOR", rl_nama: "Investor (Baca Laporan)" },
+          { id: "RL-ADMIN", nama: "Admin Outlet", permission: { transaksi: ["read", "create", "update"], pelanggan: ["read", "create", "update"], laporan: ["read_omset", "read_pengeluaran", "read_pendapatan", "read_customer"] } },
+          { id: "RL-KASIR", nama: "Kasir", permission: { transaksi: ["read", "create"], pelanggan: ["read", "create"] } },
+          { id: "RL-INVESTOR", nama: "Investor (Baca Laporan)", permission: { laporan: ["read_omset", "read_profit_loss", "read_keuntungan"] } },
         ],
       },
     };
+  }
+
+  // --- Berlangganan / Membership & Saldo (Demo Mode) ---
+  if (path === "subscriptions/plans") {
+    return {
+      status: 200,
+      body: {
+        status: true,
+        data: [
+          {
+            code: "BASIC",
+            nama: "Basic",
+            deskripsi: "Cocok untuk outlet pemula yang ingin kasir & laporan rapi.",
+            features: ["DIGITAL_NOTA"],
+            max_pegawai: 2,
+            products: [
+              { product_id: "basic_1m", plan_code: "BASIC", duration_months: 1, bonus_months: 0, price_idr: 49_000, compare_price_idr: 0, badge: "" },
+              { product_id: "basic_12m", plan_code: "BASIC", duration_months: 12, bonus_months: 2, price_idr: 490_000, compare_price_idr: 588_000, badge: "BEST_SELLER" },
+            ],
+          },
+          {
+            code: "BUSINESS",
+            nama: "Business",
+            deskripsi: "Untuk outlet berkembang dengan stok bahan, deposit & analisa omset.",
+            features: ["DIGITAL_NOTA", "REPORT_OMSET", "REPORT_DEPOSIT", "INVENTORY"],
+            max_pegawai: 5,
+            products: [
+              { product_id: "biz_1m", plan_code: "BUSINESS", duration_months: 1, bonus_months: 0, price_idr: 99_000, compare_price_idr: 0, badge: "" },
+              { product_id: "biz_6m", plan_code: "BUSINESS", duration_months: 6, bonus_months: 1, price_idr: 549_000, compare_price_idr: 594_000, badge: "RECOMMENDED" },
+              { product_id: "biz_12m", plan_code: "BUSINESS", duration_months: 12, bonus_months: 2, price_idr: 990_000, compare_price_idr: 1_188_000, badge: "BEST_SELLER" },
+            ],
+          },
+          {
+            code: "PRO",
+            nama: "Pro",
+            deskripsi: "Semua fitur lengkap: laba rugi, piutang, absensi, payroll & loyalitas.",
+            features: ["DIGITAL_NOTA", "REPORT_OMSET", "REPORT_DEPOSIT", "INVENTORY", "REPORT_DEBT", "ATTENDANCE", "PAYROLL", "KARYAWAN_PERFORMANCE", "REPORT_LOYALTY", "REPORT_SERVICE_SUMMARY", "REPORT_INCOME_DETAIL", "REPORT_PROFIT_LOSS"],
+            max_pegawai: 0,
+            products: [
+              { product_id: "pro_1m", plan_code: "PRO", duration_months: 1, bonus_months: 0, price_idr: 149_000, compare_price_idr: 0, badge: "" },
+              { product_id: "pro_12m", plan_code: "PRO", duration_months: 12, bonus_months: 2, price_idr: 1_490_000, compare_price_idr: 1_788_000, badge: "BEST_SELLER" },
+            ],
+          },
+        ],
+      },
+    };
+  }
+
+  if (path === "subscriptions/status") {
+    return {
+      status: 200,
+      body: {
+        status: true,
+        data: {
+          access: {
+            outlet_id: parsed.outletId,
+            status: "ACTIVE",
+            plan_code: "PRO",
+            plan_nama: "Pro",
+            features: ["DIGITAL_NOTA", "REPORT_OMSET", "REPORT_DEPOSIT", "INVENTORY", "REPORT_DEBT", "ATTENDANCE", "PAYROLL", "KARYAWAN_PERFORMANCE", "REPORT_LOYALTY", "REPORT_SERVICE_SUMMARY", "REPORT_INCOME_DETAIL", "REPORT_PROFIT_LOSS"],
+            max_pegawai: 0,
+            expires_at: isoDaysAgo(-48),
+            days_left: 48,
+            can_transact: true,
+            had_membership: true,
+            daily_tx_limit: 0,
+            tx_today: 0,
+          },
+        },
+      },
+    };
+  }
+
+  if (path === "subscriptions/payment-options") {
+    return {
+      status: 200,
+      body: {
+        status: true,
+        data: {
+          duitku_enabled: true,
+          duitku_production: false,
+          manual_enabled: true,
+          bank_accounts: [
+            { bank: "BCA", number: "1234567890", name: "PT Piposmart Teknologi" },
+            { bank: "Mandiri", number: "098765432100", name: "PT Piposmart Teknologi" },
+          ],
+        },
+      },
+    };
+  }
+
+  if (path === "subscriptions/min-duration") {
+    return { status: 200, body: { status: true, data: { min_duration_months: 1 } } };
+  }
+
+  if (path === "subscriptions/orders" && method === "GET") {
+    return {
+      status: 200,
+      body: {
+        status: true,
+        data: {
+          orders: [
+            {
+              id: "PO-DEMO-TOPUP-01",
+              outlet_id: parsed.outletId,
+              product_id: "topup_500k",
+              plan_code: "",
+              duration_months: 0,
+              base_amount: 500_000,
+              unique_code: 127,
+              bonus: 25_000,
+              amount: 500_127,
+              kind: "TOPUP",
+              method: "MANUAL",
+              status: "WAITING_REVIEW",
+              expires_at: isoDaysAgo(-1),
+              created_at: isoDaysAgo(0),
+            },
+          ],
+          bank_accounts: [
+            { bank: "BCA", number: "1234567890", name: "PT Piposmart Teknologi" },
+          ],
+        },
+      },
+    };
+  }
+
+  if (path === "subscriptions/orders" && method === "POST") {
+    return {
+      status: 200,
+      body: {
+        status: true,
+        message: "Order pembayaran dibuat (Demo)",
+        data: {
+          order: {
+            id: `PO-DEMO-${Date.now().toString().slice(-4)}`,
+            outlet_id: parsed.outletId,
+            product_id: "biz_12m",
+            plan_code: "BUSINESS",
+            duration_months: 12,
+            base_amount: 500_000,
+            unique_code: 188,
+            bonus: 0,
+            amount: 500_188,
+            kind: "TOPUP",
+            method: "MANUAL",
+            status: "PENDING",
+            expires_at: isoDaysAgo(-1),
+            created_at: isoDaysAgo(0),
+          },
+          bank_accounts: [
+            { bank: "BCA", number: "1234567890", name: "PT Piposmart Teknologi" },
+          ],
+        },
+      },
+    };
+  }
+
+  if (path.startsWith("subscriptions/orders/") && path.endsWith("/cancel") && method === "POST") {
+    const orderId = path.split("/")[2] ?? "PO-DEMO";
+    return {
+      status: 200,
+      body: {
+        status: true,
+        message: "Order dibatalkan (Demo)",
+        data: {
+          id: orderId,
+          outlet_id: parsed.outletId,
+          product_id: "biz_12m",
+          plan_code: "BUSINESS",
+          duration_months: 12,
+          base_amount: 500_000,
+          unique_code: 188,
+          bonus: 0,
+          amount: 500_188,
+          kind: "TOPUP",
+          method: "MANUAL",
+          status: "CANCELLED",
+        },
+      },
+    };
+  }
+
+  if (path.startsWith("subscriptions/orders/") && path.endsWith("/proof") && method === "POST") {
+    const orderId = path.split("/")[2] ?? "PO-DEMO";
+    return {
+      status: 200,
+      body: {
+        status: true,
+        message: "Bukti transfer terkirim (Demo)",
+        data: {
+          id: orderId,
+          outlet_id: parsed.outletId,
+          product_id: "biz_12m",
+          plan_code: "BUSINESS",
+          duration_months: 12,
+          base_amount: 500_000,
+          unique_code: 188,
+          bonus: 0,
+          amount: 500_188,
+          kind: "TOPUP",
+          method: "MANUAL",
+          status: "WAITING_REVIEW",
+        },
+      },
+    };
+  }
+
+  if (path.startsWith("subscriptions/orders/") && method === "GET") {
+    const orderId = path.split("/")[2] ?? "PO-DEMO";
+    return {
+      status: 200,
+      body: {
+        status: true,
+        data: {
+          order: {
+            id: orderId,
+            outlet_id: parsed.outletId,
+            product_id: "biz_12m",
+            plan_code: "BUSINESS",
+            duration_months: 12,
+            base_amount: 500_000,
+            unique_code: 188,
+            bonus: 0,
+            amount: 500_188,
+            kind: "TOPUP",
+            method: "MANUAL",
+            status: "PENDING",
+            expires_at: isoDaysAgo(-1),
+            created_at: isoDaysAgo(0),
+          },
+        },
+      },
+    };
+  }
+
+  if (path === "subscriptions/wallet") {
+    return {
+      status: 200,
+      body: {
+        status: true,
+        data: {
+          wallet: {
+            balance: 350_000,
+            packages: [
+              { id: "topup_250k", name: "Top Up 250rb", amount: 250_000, bonus: 0 },
+              { id: "topup_500k", name: "Top Up 500rb", amount: 500_000, bonus: 25_000 },
+              { id: "topup_1m", name: "Top Up 1jt", amount: 1_000_000, bonus: 75_000 },
+              { id: "topup_2m", name: "Top Up 2jt", amount: 2_000_000, bonus: 200_000 },
+            ],
+            entries: [
+              { id: "we-2", type: "PURCHASE", amount: -149_000, balance_after: 350_000, note: "Membership Pro 1 bulan", created_at: isoDaysAgo(5) },
+              { id: "we-1", type: "TOPUP", amount: 499_000, balance_after: 499_000, note: "Top up saldo Rp 499.000", created_at: isoDaysAgo(10) },
+            ],
+          },
+          payment_options: {
+            duitku_enabled: true,
+            manual_enabled: true,
+            bank_accounts: [
+              { bank: "BCA", number: "1234567890", name: "PT Piposmart Teknologi" },
+            ],
+          },
+        },
+      },
+    };
+  }
+
+  if (path === "subscriptions/history") {
+    return {
+      status: 200,
+      body: {
+        status: true,
+        data: [
+          { plan_code: "PRO", duration_months: 1, store: "WALLET", period_start: isoDaysAgo(12), period_end: isoDaysAgo(-18), amount_paid: 149_000 },
+          { plan_code: "BUSINESS", duration_months: 6, store: "MANUAL", period_start: isoDaysAgo(190), period_end: isoDaysAgo(12), amount_paid: 549_000 },
+        ],
+      },
+    };
+  }
+
+  if (path === "subscriptions/wallet/pay" && method === "POST") {
+    return { status: 200, body: { status: true, message: "Langganan berhasil diaktifkan (Demo)" } };
   }
 
   return { status: 200, body: { status: true, message: "Mode Demo", data: [] } };

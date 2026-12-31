@@ -98,7 +98,9 @@ export function SlidingSegmentedControl<T extends string>({
   className?: string;
 }) {
   return (
-    <div className={`inline-flex flex-wrap items-center gap-0.5 rounded-xl bg-slate-100/90 p-1 ${className}`}>
+    <div
+      className={`inline-flex flex-wrap items-center gap-0.5 rounded-xl border border-slate-200/90 bg-slate-100/95 p-1 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] ${className}`}
+    >
       {options.map((opt) => {
         const active = opt.id === value;
         return (
@@ -119,7 +121,9 @@ export function SlidingSegmentedControl<T extends string>({
                 layoutId={layoutId}
                 transition={{ type: "spring", stiffness: 460, damping: 36 }}
                 className={`absolute inset-0 rounded-lg ${
-                  variant === "brand" ? "bg-brand" : "bg-white shadow-2xs"
+                  variant === "brand"
+                    ? "bg-brand shadow-xs"
+                    : "bg-white shadow-xs ring-1 ring-slate-200/80"
                 }`}
               />
             )}

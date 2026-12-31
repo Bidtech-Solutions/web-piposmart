@@ -42,6 +42,7 @@ const ALLOWED_AUTH_PREFIXES = [
   "inventory",
   "employees",
   "roles",
+  "subscriptions",
 ];
 
 function isPublicEndpoint(relPath: string): boolean {

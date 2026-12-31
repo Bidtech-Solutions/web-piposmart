@@ -1,0 +1,706 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Banknote,
+  CalendarDays,
+  History,
+  RefreshCw,
+  RotateCcw,
+  Scale,
+  Search,
+  Undo2,
+  Users,
+} from "lucide-react";
+
+import { AnalyticsSkeleton } from "@/components/dashboard/charts/AnalyticsSkeleton";
+import ExportMenuButton from "@/components/dashboard/charts/ExportMenuButton";
+import { useDashboard } from "@/components/dashboard/DashboardContext";
+import {
+  MotionCard,
+  MotionSection,
+  SlidingSegmentedControl,
+} from "@/components/dashboard/DashboardMotion";
+import { CardWatermark } from "@/components/dashboard/LaundryWatermark";
+import {
+  dashFetch,
+  extractList,
+  formatDateID,
+  formatDateTimeID,
+  formatNumber,
+  formatRp,
+  pickNumber,
+  pickString,
+  rangeFromPreset,
+  type DatePreset,
+} from "@/lib/dashboard/client";
+import type { ExportReportPayload } from "@/lib/dashboard/report-export";
+
+const CARD_SHADOW_CLS =
+  "shadow-[0_2px_10px_-3px_rgba(15,23,42,0.08),0_4px_14px_-6px_rgba(15,23,42,0.06)]";
+
+const PERIOD_PRESETS = [
+  { id: "today", label: "Hari Ini" },
+  { id: "week", label: "Minggu Ini" },
+  { id: "month", label: "Bulan Ini" },
+  { id: "year", label: "Tahun Ini" },
+  { id: "custom", label: "Rentang Tanggal" },
+] as const;
+
+const ACTIVITY_TABS = [
+  { id: "", label: "Semua" },
+  { id: "TOP_UP", label: "Top Up" },
+  { id: "USAGE", label: "Penggunaan" },
+  { id: "REFUND", label: "Refund" },
+] as const;
+
+const TYPE_TABS = [
+  { id: "", label: "Semua Tipe" },
+  { id: "RUPIAH", label: "Rupiah" },
+  { id: "KG", label: "Satuan Kg" },
+] as const;
+
+type DepositEntry = {
+  id: string;
+  activityType: string;
+  depositType: string;
+  amount: number;
+  paidAmount: number;
+  balanceAfter: number;
+  customerName: string;
+  referenceId: string;
+  paymentMethod: string;
+  note: string;
+  createdByName: string;
+  createdAt: string;
+};
+
+function formatKg(val: number): string {
+  const rounded = Number(val.toFixed(2));
+  return `${rounded.toLocaleString("id-ID")} Kg`;
+}
+
+function activityLabel(type: string): { label: string; cls: string } {
+  const t = type.toUpperCase();
+  if (t === "TOP_UP" || t === "TOPUP") {
+    return { label: "Top Up", cls: "bg-emerald-50 text-emerald-700" };
+  }
+  if (t === "USAGE") {
+    return { label: "Penggunaan", cls: "bg-blue-50 text-blue-700" };
+  }
+  if (t === "REFUND") {
+    return { label: "Refund", cls: "bg-rose-50 text-brand" };
+  }
+  if (t === "USAGE_REVERSAL") {
+    return { label: "Batal Pakai", cls: "bg-amber-50 text-amber-700" };
+  }
+  return { label: type || "Aktivitas", cls: "bg-slate-100 text-slate-700" };
+}
+
+function parseDepositEntry(row: Record<string, unknown>, idx: number): DepositEntry {
+  const rawAct = pickString(row, ["activity_type", "entry_type", "jenis"], "").toUpperCase();
+  const activityType = rawAct === "TOPUP" ? "TOP_UP" : rawAct;
+  const depositType = pickString(row, ["deposit_type", "tipe"], "RUPIAH").toUpperCase();
+
+  return {
+    id: pickString(row, ["id", "cdl_id"], `dep-${idx}`),
+    activityType,
+    depositType,
+    amount: pickNumber(row, ["amount", "nominal", "jumlah"]),
+    paidAmount: pickNumber(row, ["paid_amount", "total_bayar"]),
+    balanceAfter: pickNumber(row, ["balance_after", "saldo_akhir"]),
+    customerName: pickString(row, ["customer_name", "pelanggan_nama", "pelanggan"], "Pelanggan"),
+    referenceId: pickString(row, ["reference_id", "invoice"], ""),
+    paymentMethod: pickString(row, ["payment_method", "metode_pembayaran", "metode"], "—"),
+    note: pickString(row, ["note", "keterangan"], ""),
+    createdByName: pickString(row, ["created_by_name", "actor_name"], "Sistem"),
+    createdAt: pickString(row, ["created_at", "tanggal"], ""),
+  };
+}
+
+export default function DepositReportClient({
+  reportSwitcher,
+}: {
+  reportSwitcher: ReactNode;
+}) {
+  const { activeOutlet } = useDashboard();
+  const initialRange = rangeFromPreset("today");
+  const [preset, setPreset] = useState<DatePreset>("today");
+  const [startDate, setStartDate] = useState(initialRange.startDate);
+  const [endDate, setEndDate] = useState(initialRange.endDate);
+
+  const [activityFilter, setActivityFilter] = useState<string>("");
+  const [typeFilter, setTypeFilter] = useState<string>("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [nonce, setNonce] = useState(0);
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [reportRaw, setReportRaw] = useState<Record<string, unknown> | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    const qs = new URLSearchParams({
+      start_date: startDate,
+      end_date: endDate,
+      page: "1",
+      limit: "100",
+    });
+    if (activityFilter) qs.set("activity_type", activityFilter);
+    if (typeFilter) qs.set("deposit_type", typeFilter);
+
+    async function load() {
+      setLoading(true);
+      setError("");
+      try {
+        const res = await dashFetch<Record<string, unknown>>(`finance/report-deposit?${qs.toString()}`);
+        if (alive) setReportRaw(res);
+      } catch (err) {
+        if (alive) {
+          setReportRaw(null);
+          setError(err instanceof Error ? err.message : "Gagal memuat laporan deposit.");
+        }
+      } finally {
+        if (alive) setLoading(false);
+      }
+    }
+
+    void load();
+    return () => {
+      alive = false;
+    };
+  }, [startDate, endDate, activityFilter, typeFilter, nonce]);
+
+  const parsed = useMemo(() => {
+    const h = ((reportRaw?.header ?? reportRaw ?? {}) as Record<string, unknown>);
+    const listRaw = reportRaw?.list ?? reportRaw?.entries ?? reportRaw?.items ?? [];
+    const entries = extractList<Record<string, unknown>>(listRaw).map(parseDepositEntry);
+
+    return {
+      currentRupiah: pickNumber(h, ["current_rupiah", "sisa_saldo_member"]),
+      currentKg: pickNumber(h, ["current_kg"]),
+      customersActive: pickNumber(h, ["customers_active"]),
+      totalTopUpRupiah: pickNumber(h, ["total_top_up_rupiah", "total_topup_deposit"]),
+      totalTopUpKg: pickNumber(h, ["total_top_up_kg"]),
+      topUpCount: pickNumber(h, ["top_up_count"]),
+      totalUsageRupiah: pickNumber(h, ["total_usage_rupiah", "total_pemakaian_deposit"]),
+      totalUsageKg: pickNumber(h, ["total_usage_kg"]),
+      usageCount: pickNumber(h, ["usage_count"]),
+      totalRefundRupiah: pickNumber(h, ["total_refund_rupiah"]),
+      totalRefundKg: pickNumber(h, ["total_refund_kg"]),
+      totalEntries: pickNumber(h, ["total_entries", "jumlah_aktivitas"]) || entries.length,
+      entries,
+    };
+  }, [reportRaw]);
+
+  const filteredEntries = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return parsed.entries.filter((e) => {
+      if (activityFilter && e.activityType !== activityFilter) return false;
+      if (typeFilter && e.depositType !== typeFilter) return false;
+      if (
+        q &&
+        !e.customerName.toLowerCase().includes(q) &&
+        !e.note.toLowerCase().includes(q) &&
+        !e.paymentMethod.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [activityFilter, parsed.entries, searchQuery, typeFilter]);
+
+  const periodRangeLabel = useMemo(
+    () => (startDate === endDate ? formatDateID(startDate) : `${formatDateID(startDate)} - ${formatDateID(endDate)}`),
+    [startDate, endDate],
+  );
+
+  // Export PDF & Excel 100% sesuai deposit_report_screen.dart mobile
+  const buildExportPayload = useCallback((): ExportReportPayload => {
+    const filterParts = [
+      activityFilter ? `Aktivitas: ${activityLabel(activityFilter).label}` : "",
+      typeFilter ? `Tipe: ${typeFilter}` : "",
+    ].filter(Boolean);
+
+    return {
+      filename: `piposmart-laporan-deposit-${startDate}_${endDate}`,
+      title: "Laporan Deposit",
+      outletName: activeOutlet?.name,
+      periodLabel: periodRangeLabel,
+      filterLabel: filterParts.join(" | ") || "Semua Aktivitas",
+      summary: [
+        { label: "Total Deposit Nominal", value: formatRp(parsed.currentRupiah) },
+        { label: "Total Deposit Satuan", value: formatKg(parsed.currentKg) },
+        { label: "Pelanggan Aktif", value: formatNumber(parsed.customersActive) },
+      ],
+      tableTitle: "Rincian Deposit",
+      tableSubtitle: "Nilai top up, penggunaan, dan refund deposit.",
+      leftAlignedColumns: [0, 1],
+      headers: ["Kelompok", "Keterangan", "Nilai"],
+      rows: [
+        ["Topup Deposit", "Topup Deposit (Rp)", formatRp(parsed.totalTopUpRupiah)],
+        ["Topup Deposit", "Topup Deposit (Kg)", formatKg(parsed.totalTopUpKg)],
+        ["Topup Deposit", "Jumlah Topup Deposit", `${formatNumber(parsed.topUpCount)} Topup`],
+        ["Penggunaan Deposit", "Penggunaan Deposit (Rp)", formatRp(parsed.totalUsageRupiah)],
+        ["Penggunaan Deposit", "Penggunaan Deposit (Kg)", formatKg(parsed.totalUsageKg)],
+        ["Penggunaan Deposit", "Total Penjualan Deposit", `${formatNumber(parsed.usageCount)} Transaksi`],
+        ["Refund Deposit", "Refund Deposit (Rp)", formatRp(parsed.totalRefundRupiah)],
+        ["Refund Deposit", "Refund Deposit (Kg)", formatKg(parsed.totalRefundKg)],
+      ],
+      extraTables:
+        filteredEntries.length > 0
+          ? [
+              {
+                title: "Riwayat Aktivitas Deposit",
+                headers: ["Tanggal", "Pelanggan", "Aktivitas", "Jumlah", "Saldo Akhir", "Metode"],
+                leftAlignedColumns: [1, 2],
+                rows: filteredEntries.map((e) => [
+                  e.createdAt ? formatDateID(e.createdAt) : "—",
+                  e.customerName,
+                  activityLabel(e.activityType).label,
+                  e.depositType === "KG" ? formatKg(e.amount) : formatRp(e.amount),
+                  e.depositType === "KG" ? formatKg(e.balanceAfter) : formatRp(e.balanceAfter),
+                  e.paymentMethod,
+                ]),
+              },
+            ]
+          : undefined,
+    };
+  }, [activeOutlet?.name, activityFilter, endDate, filteredEntries, parsed, periodRangeLabel, startDate, typeFilter]);
+
+  const exportPayload = useMemo(() => buildExportPayload(), [buildExportPayload]);
+
+  const hasActiveFilter = Boolean(activityFilter || typeFilter || searchQuery.trim() || preset !== "today");
+
+  function resetFilters() {
+    const r = rangeFromPreset("today");
+    setPreset("today");
+    setStartDate(r.startDate);
+    setEndDate(r.endDate);
+    setActivityFilter("");
+    setTypeFilter("");
+    setSearchQuery("");
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Header Clean */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">
+            Laporan Deposit
+          </h1>
+          {reportSwitcher}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <ExportMenuButton payload={exportPayload} disabled={loading} />
+          <button
+            type="button"
+            onClick={() => setNonce((n) => n + 1)}
+            aria-label="Muat ulang"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
+          >
+            <RefreshCw className={`h-4 w-4 transition-transform duration-300 ${loading ? "animate-spin" : ""}`} />
+          </button>
+        </div>
+      </div>
+
+      {/* Bar Filter Simpel */}
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <SlidingSegmentedControl
+            layoutId="deposit-period-pill"
+            variant="brand"
+            options={PERIOD_PRESETS}
+            value={preset === "7d" || preset === "30d" ? "week" : preset}
+            onChange={(next) => {
+              if (next === "custom") {
+                setPreset("custom");
+              } else {
+                const r = rangeFromPreset(next);
+                setPreset(next);
+                setStartDate(r.startDate);
+                setEndDate(r.endDate);
+              }
+            }}
+          />
+
+          <div className="flex flex-wrap items-center gap-2">
+            <SlidingSegmentedControl
+              layoutId="deposit-type-pill"
+              variant="white"
+              options={TYPE_TABS}
+              value={typeFilter as "" | "RUPIAH" | "KG"}
+              onChange={setTypeFilter}
+            />
+            {hasActiveFilter && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>Reset</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {preset === "custom" && (
+          <div className={`inline-flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2 text-xs ${CARD_SHADOW_CLS}`}>
+            <span className="font-bold text-slate-600">Rentang Tanggal:</span>
+            <input
+              type="date"
+              aria-label="Tanggal mulai"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-brand focus:bg-white"
+            />
+            <span className="font-semibold text-slate-400">s/d</span>
+            <input
+              type="date"
+              aria-label="Tanggal selesai"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-brand focus:bg-white"
+            />
+          </div>
+        )}
+      </div>
+
+      {error && (
+        <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800">
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <AnalyticsSkeleton cards={4} withChart={false} withTable />
+      ) : (
+        <>
+          {/* BLOK 1: HERO SALDO DEPOSIT AKTIF + KARTU PENDAMPING PROPORSIONAL */}
+          <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <MotionCard index={0} className="lg:col-span-5">
+              <div className="relative flex h-full flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br from-[#D91E3C] to-[#A3162D] p-5 text-white shadow-[0_12px_28px_-10px_rgba(201,28,57,0.45)]">
+                <Banknote
+                  className="pointer-events-none absolute -bottom-5 -right-5 h-36 w-36 text-white/10"
+                  strokeWidth={1.6}
+                />
+                <div className="relative z-10">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-2 text-xs font-bold text-white">
+                      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/18">
+                        <Banknote className="h-3.5 w-3.5 text-white" />
+                      </span>
+                      Total Deposit Nominal
+                    </span>
+                    <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-extrabold text-white">
+                      Saldo Aktif
+                    </span>
+                  </div>
+                  <div className="mt-3 font-heading text-3xl font-extrabold tracking-tight tabular-nums text-white">
+                    {formatRp(parsed.currentRupiah)}
+                  </div>
+                  <div className="mt-1 flex items-center gap-1.5 text-xs font-medium text-white/80">
+                    <CalendarDays className="h-3.5 w-3.5" />
+                    <span>Aktivitas: {periodRangeLabel}</span>
+                  </div>
+                </div>
+
+                <div className="relative z-10 mt-4 grid grid-cols-2 gap-3 border-t border-white/20 pt-3.5">
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/16">
+                      <Scale className="h-3.5 w-3.5 text-white" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-[11px] text-white/75">Deposit Satuan</div>
+                      <div className="truncate font-heading text-xs font-extrabold tabular-nums">
+                        {formatKg(parsed.currentKg)}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/16">
+                      <Users className="h-3.5 w-3.5 text-white" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-[11px] text-white/75">Pelanggan Aktif</div>
+                      <div className="truncate font-heading text-xs font-extrabold tabular-nums">
+                        {formatNumber(parsed.customersActive)} pelanggan
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </MotionCard>
+
+            <div className="grid grid-cols-2 gap-3.5 lg:col-span-7">
+              <MotionCard index={1} className="col-span-2">
+                <div className={`dash-card-interactive relative flex h-full items-center justify-between gap-4 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4.5 ${CARD_SHADOW_CLS}`}>
+                  <CardWatermark
+                    variant="wallet"
+                    className="dash-watermark pointer-events-none absolute -bottom-3 -right-3 h-22 w-22 select-none text-slate-900 opacity-[0.04]"
+                  />
+                  <div className="relative z-10 flex min-w-0 items-center gap-3.5">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                      <ArrowDownLeft className="h-5 w-5" strokeWidth={2.2} />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-slate-500">Topup Deposit</div>
+                      <div className="mt-0.5 font-heading text-lg font-extrabold tabular-nums text-emerald-600">
+                        {formatRp(parsed.totalTopUpRupiah)}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="relative z-10 shrink-0 text-right tabular-nums">
+                    <div className="font-heading text-sm font-extrabold text-slate-900">
+                      {formatKg(parsed.totalTopUpKg)}
+                    </div>
+                    <div className="text-[11px] font-semibold text-slate-500">
+                      {formatNumber(parsed.topUpCount)} Topup
+                    </div>
+                  </div>
+                </div>
+              </MotionCard>
+
+              <MotionCard index={2}>
+                <div className={`dash-card-interactive relative flex h-full items-center gap-3.5 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4.5 ${CARD_SHADOW_CLS}`}>
+                  <CardWatermark
+                    variant="sales"
+                    className="dash-watermark pointer-events-none absolute -bottom-3 -right-3 h-20 w-20 select-none text-slate-900 opacity-[0.04]"
+                  />
+                  <span className="relative z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                    <ArrowUpRight className="h-4.5 w-4.5" strokeWidth={2.2} />
+                  </span>
+                  <div className="relative z-10 min-w-0">
+                    <div className="text-xs font-bold text-slate-500">Penggunaan Deposit</div>
+                    <div className="mt-0.5 truncate font-heading text-base font-extrabold tabular-nums text-blue-600">
+                      {formatRp(parsed.totalUsageRupiah)}
+                    </div>
+                    <div className="text-[11px] font-semibold text-slate-500">
+                      {formatKg(parsed.totalUsageKg)} · {formatNumber(parsed.usageCount)} trx
+                    </div>
+                  </div>
+                </div>
+              </MotionCard>
+
+              <MotionCard index={3}>
+                <div className={`dash-card-interactive relative flex h-full items-center gap-3.5 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4.5 ${CARD_SHADOW_CLS}`}>
+                  <CardWatermark
+                    variant="receipt"
+                    className="dash-watermark pointer-events-none absolute -bottom-3 -right-3 h-20 w-20 select-none text-slate-900 opacity-[0.04]"
+                  />
+                  <span className="relative z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-brand">
+                    <Undo2 className="h-4.5 w-4.5" strokeWidth={2.2} />
+                  </span>
+                  <div className="relative z-10 min-w-0">
+                    <div className="text-xs font-bold text-slate-500">Refund Deposit</div>
+                    <div className="mt-0.5 truncate font-heading text-base font-extrabold tabular-nums text-brand">
+                      {formatRp(parsed.totalRefundRupiah)}
+                    </div>
+                    <div className="text-[11px] font-semibold text-slate-500">
+                      {formatKg(parsed.totalRefundKg)}
+                    </div>
+                  </div>
+                </div>
+              </MotionCard>
+            </div>
+          </section>
+
+          {/* BLOK 2: 3 CARD RINCIAN BERIKON SEJAJAR (PERSIS DEPOSIT MOBILE) */}
+          <MotionSection delay={0.08}>
+            <div className="grid grid-cols-1 gap-4 text-xs md:grid-cols-3">
+              {/* Topup Deposit */}
+              <div className={`rounded-2xl border border-slate-200/80 bg-white p-5 ${CARD_SHADOW_CLS}`}>
+                <div className="mb-3 flex items-center gap-2.5">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                    <ArrowDownLeft className="h-4.5 w-4.5" strokeWidth={2.2} />
+                  </span>
+                  <span className="font-heading text-sm font-extrabold text-slate-900">
+                    Topup Deposit
+                  </span>
+                </div>
+                <div className="divide-y divide-slate-100">
+                  <div className="dash-row-hover flex justify-between gap-2 rounded-lg px-2 py-2.5">
+                    <span className="font-medium text-slate-600">Topup Deposit (Rp)</span>
+                    <span className="font-bold tabular-nums text-emerald-600">{formatRp(parsed.totalTopUpRupiah)}</span>
+                  </div>
+                  <div className="dash-row-hover flex justify-between gap-2 rounded-lg px-2 py-2.5">
+                    <span className="font-medium text-slate-600">Topup Deposit (Kg)</span>
+                    <span className="font-bold tabular-nums text-slate-900">{formatKg(parsed.totalTopUpKg)}</span>
+                  </div>
+                  <div className="dash-row-hover flex justify-between gap-2 rounded-lg px-2 py-2.5">
+                    <span className="font-medium text-slate-600">Jumlah Topup Deposit</span>
+                    <span className="font-bold tabular-nums text-slate-900">{formatNumber(parsed.topUpCount)} Topup</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Penggunaan Deposit */}
+              <div className={`rounded-2xl border border-slate-200/80 bg-white p-5 ${CARD_SHADOW_CLS}`}>
+                <div className="mb-3 flex items-center gap-2.5">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                    <ArrowUpRight className="h-4.5 w-4.5" strokeWidth={2.2} />
+                  </span>
+                  <span className="font-heading text-sm font-extrabold text-slate-900">
+                    Penggunaan Deposit
+                  </span>
+                </div>
+                <div className="divide-y divide-slate-100">
+                  <div className="dash-row-hover flex justify-between gap-2 rounded-lg px-2 py-2.5">
+                    <span className="font-medium text-slate-600">Penggunaan Deposit (Rp)</span>
+                    <span className="font-bold tabular-nums text-blue-600">{formatRp(parsed.totalUsageRupiah)}</span>
+                  </div>
+                  <div className="dash-row-hover flex justify-between gap-2 rounded-lg px-2 py-2.5">
+                    <span className="font-medium text-slate-600">Penggunaan Deposit (Kg)</span>
+                    <span className="font-bold tabular-nums text-slate-900">{formatKg(parsed.totalUsageKg)}</span>
+                  </div>
+                  <div className="dash-row-hover flex justify-between gap-2 rounded-lg px-2 py-2.5">
+                    <span className="font-medium text-slate-600">Total Penjualan Deposit</span>
+                    <span className="font-bold tabular-nums text-slate-900">{formatNumber(parsed.usageCount)} Transaksi</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Refund Deposit */}
+              <div className={`rounded-2xl border border-slate-200/80 bg-white p-5 ${CARD_SHADOW_CLS}`}>
+                <div className="mb-3 flex items-center gap-2.5">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-brand">
+                    <Undo2 className="h-4.5 w-4.5" strokeWidth={2.2} />
+                  </span>
+                  <span className="font-heading text-sm font-extrabold text-slate-900">
+                    Refund Deposit
+                  </span>
+                </div>
+                <div className="divide-y divide-slate-100">
+                  <div className="dash-row-hover flex justify-between gap-2 rounded-lg px-2 py-2.5">
+                    <span className="font-medium text-slate-600">Refund Deposit (Rp)</span>
+                    <span className="font-bold tabular-nums text-brand">{formatRp(parsed.totalRefundRupiah)}</span>
+                  </div>
+                  <div className="dash-row-hover flex justify-between gap-2 rounded-lg px-2 py-2.5">
+                    <span className="font-medium text-slate-600">Refund Deposit (Kg)</span>
+                    <span className="font-bold tabular-nums text-slate-900">{formatKg(parsed.totalRefundKg)}</span>
+                  </div>
+                  <div className="dash-row-hover flex justify-between gap-2 rounded-lg px-2 py-2.5">
+                    <span className="font-medium text-slate-600">Total Aktivitas</span>
+                    <span className="font-bold tabular-nums text-slate-900">{formatNumber(parsed.totalEntries)} Catatan</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </MotionSection>
+
+          {/* BLOK 3: CARD RIWAYAT AKTIVITAS DEPOSIT */}
+          <MotionSection delay={0.14}>
+            <section className={`overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 ${CARD_SHADOW_CLS}`}>
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
+                    <History className="h-4.5 w-4.5" strokeWidth={2.1} />
+                  </span>
+                  <div>
+                    <h2 className="font-heading text-sm font-extrabold text-slate-900">
+                      Riwayat Aktivitas Deposit
+                    </h2>
+                    <p className="text-[11px] font-medium text-slate-500">
+                      Menampilkan {formatNumber(filteredEntries.length)} catatan aktivitas
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <SlidingSegmentedControl
+                    layoutId="deposit-activity-pill"
+                    variant="white"
+                    options={ACTIVITY_TABS}
+                    value={activityFilter as "" | "TOP_UP" | "USAGE" | "REFUND"}
+                    onChange={setActivityFilter}
+                  />
+                  <div className="relative min-w-[200px] sm:w-56">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="search"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Cari pelanggan / catatan..."
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs font-medium text-slate-900 outline-none focus:border-brand focus:bg-white"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {filteredEntries.length === 0 ? (
+                <div className="rounded-xl border border-slate-200/75 bg-slate-50/45 p-10 text-center">
+                  <div className="font-heading text-sm font-extrabold text-slate-800">
+                    Belum ada aktivitas deposit
+                  </div>
+                  <div className="mt-1 text-xs font-medium text-slate-500">
+                    Aktivitas top up, penggunaan, dan refund deposit akan muncul di sini.
+                  </div>
+                </div>
+              ) : (
+                <div className="overflow-x-auto rounded-xl border border-slate-200/80">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-slate-100 bg-slate-50/80 text-slate-600">
+                      <tr>
+                        <th className="px-3.5 py-3 font-bold">Tanggal</th>
+                        <th className="px-3.5 py-3 font-bold">Pelanggan</th>
+                        <th className="px-3.5 py-3 font-bold">Aktivitas</th>
+                        <th className="px-3.5 py-3 font-bold">Tipe</th>
+                        <th className="px-3.5 py-3 text-right font-bold">Jumlah</th>
+                        <th className="px-3.5 py-3 text-right font-bold">Saldo Akhir</th>
+                        <th className="px-3.5 py-3 font-bold">Metode</th>
+                        <th className="px-3.5 py-3 font-bold">Catatan</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 tabular-nums">
+                      {filteredEntries.map((item) => {
+                        const act = activityLabel(item.activityType);
+                        const isKg = item.depositType === "KG";
+                        const isOut = item.activityType === "USAGE" || item.activityType === "REFUND";
+                        return (
+                          <tr key={item.id} className="dash-row-hover">
+                            <td className="whitespace-nowrap px-3.5 py-3 font-medium text-slate-600">
+                              {item.createdAt ? formatDateTimeID(item.createdAt) : "—"}
+                            </td>
+                            <td className="px-3.5 py-3 font-bold text-slate-900">{item.customerName}</td>
+                            <td className="px-3.5 py-3">
+                              <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${act.cls}`}>
+                                {act.label}
+                              </span>
+                            </td>
+                            <td className="px-3.5 py-3 font-semibold text-slate-600">
+                              {isKg ? "Satuan Kg" : "Rupiah"}
+                            </td>
+                            <td
+                              className={`whitespace-nowrap px-3.5 py-3 text-right font-extrabold ${
+                                isOut ? "text-brand" : "text-emerald-600"
+                              }`}
+                            >
+                              {isOut ? "-" : "+"}
+                              {isKg ? formatKg(Math.abs(item.amount)) : formatRp(Math.abs(item.amount))}
+                            </td>
+                            <td className="whitespace-nowrap px-3.5 py-3 text-right font-bold text-slate-800">
+                              {isKg ? formatKg(item.balanceAfter) : formatRp(item.balanceAfter)}
+                            </td>
+                            <td className="px-3.5 py-3 font-semibold text-slate-600">{item.paymentMethod}</td>
+                            <td className="max-w-[200px] truncate px-3.5 py-3 font-medium text-slate-500">
+                              {item.note || item.referenceId || "—"}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          </MotionSection>
+        </>
+      )}
+    </div>
+  );
+}

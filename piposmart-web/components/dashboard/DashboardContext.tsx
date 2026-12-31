@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useState, type ReactNode } from "react";
 
-import type { DashboardUser, normalizeOutlet } from "@/lib/dashboard/permissions";
+import type { AccountStatus, DashboardUser, normalizeOutlet } from "@/lib/dashboard/permissions";
 
 export type NormalizedOutlet = ReturnType<typeof normalizeOutlet>;
 
@@ -11,6 +11,7 @@ type DashboardContextValue = {
   user: DashboardUser;
   outlets: NormalizedOutlet[];
   activeOutlet: NormalizedOutlet | null;
+  accountStatus: AccountStatus | null;
   apiEnv: "prod" | "dev";
   switchingOutlet: boolean;
   switchOutlet: (outletId: string) => Promise<void>;
@@ -23,12 +24,14 @@ export function DashboardProvider({
   user,
   outlets,
   activeOutlet,
+  accountStatus = null,
   apiEnv = "prod",
   children,
 }: {
   user: DashboardUser;
   outlets: NormalizedOutlet[];
   activeOutlet: NormalizedOutlet | null;
+  accountStatus?: AccountStatus | null;
   apiEnv?: "prod" | "dev";
   children: ReactNode;
 }) {
@@ -66,7 +69,7 @@ export function DashboardProvider({
 
   return (
     <DashboardContext.Provider
-      value={{ user, outlets, activeOutlet, apiEnv, switchingOutlet, switchOutlet, logout }}
+      value={{ user, outlets, activeOutlet, accountStatus, apiEnv, switchingOutlet, switchOutlet, logout }}
     >
       {children}
     </DashboardContext.Provider>
