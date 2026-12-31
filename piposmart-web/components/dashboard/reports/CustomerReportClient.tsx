@@ -21,6 +21,7 @@ import {
 
 import { AnalyticsSkeleton } from "@/components/dashboard/charts/AnalyticsSkeleton";
 import ExportMenuButton from "@/components/dashboard/charts/ExportMenuButton";
+import CustomerAvatar from "@/components/dashboard/CustomerAvatar";
 import { useDashboard } from "@/components/dashboard/DashboardContext";
 import {
   MotionCard,
@@ -29,12 +30,15 @@ import {
 } from "@/components/dashboard/DashboardMotion";
 import { CardWatermark } from "@/components/dashboard/LaundryWatermark";
 import {
+  clampDateRangeMax2Years,
   dashFetch,
   extractList,
   formatDateID,
   formatDateTimeID,
   formatNumber,
   formatRp,
+  getTodayYmd,
+  getTwoYearsAgoYmd,
   pickNumber,
   pickString,
   rangeFromPreset,
@@ -191,7 +195,7 @@ function CustomerPickerPopover({
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border h-9 px-3 text-xs font-semibold transition ${
           open || selected
             ? "border-brand/45 bg-white text-slate-900 shadow-2xs ring-2 ring-brand/10"
             : "border-slate-200/90 bg-white text-slate-700 shadow-2xs hover:border-slate-300"
@@ -223,7 +227,7 @@ function CustomerPickerPopover({
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 placeholder="Cari nama atau HP..."
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-2.5 text-xs outline-none focus:border-brand focus:bg-white"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 h-9 pl-8 pr-2.5 text-xs outline-none focus:border-brand focus:bg-white"
               />
             </div>
 
@@ -292,6 +296,7 @@ export default function CustomerReportClient({
   const [endDate, setEndDate] = useState(initialRange.endDate);
 
   const [selectedCustomer, setSelectedCustomer] = useState<CoverageRow | null>(null);
+  const [genderById, setGenderById] = useState<Record<string, string>>({});
   const [payStatus, setPayStatus] = useState<string>("");
   const [coverageTab, setCoverageTab] = useState<"sudah" | "belum">("sudah");
   const [searchInput, setSearchInput] = useState("");
@@ -349,6 +354,24 @@ export default function CustomerReportClient({
       alive = false;
     };
   }, [startDate, endDate, selectedCustomer?.id, payStatus, search, nonce]);
+
+  // Laporan cakupan tidak membawa gender, jadi diambil dari daftar pelanggan.
+  useEffect(() => {
+    let alive = true;
+    dashFetch<unknown>("pelanggan")
+      .then((res) => {
+        if (!alive) return;
+        const map: Record<string, string> = {};
+        for (const row of extractList<Record<string, unknown>>(res)) {
+          map[pickString(row, ["id", "pl_id"], "")] = pickString(row, ["jenis_kelamin", "pl_jenis_kelamin"], "");
+        }
+        setGenderById(map);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [nonce]);
 
   const parsed = useMemo(() => {
     const trxHdr = ((trxRaw?.header ?? {}) as Record<string, unknown>);
@@ -597,7 +620,7 @@ export default function CustomerReportClient({
             type="button"
             onClick={() => setNonce((n) => n + 1)}
             aria-label="Muat ulang"
-            className="flex h-8.5 w-8.5 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
           >
             <RefreshCw className={`h-3.5 w-3.5 transition-transform duration-300 ${loading ? "animate-spin" : ""}`} />
           </button>
@@ -615,11 +638,17 @@ export default function CustomerReportClient({
             onChange={handlePresetChange}
           />
           {preset === "custom" && (
-            <div className="flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-2.5 py-1 text-xs shadow-2xs">
+            <div className="flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white h-9 px-2.5 text-xs shadow-2xs">
               <input
                 type="date"
                 value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
+                min={getTwoYearsAgoYmd()}
+                max={getTodayYmd()}
+                onChange={(e) => {
+                  const clamped = clampDateRangeMax2Years(e.target.value, endDate, "start");
+                  setStartDate(clamped.startDate);
+                  setEndDate(clamped.endDate);
+                }}
                 aria-label="Tanggal mulai"
                 className="bg-transparent font-semibold text-slate-800 outline-none"
               />
@@ -627,12 +656,24 @@ export default function CustomerReportClient({
               <input
                 type="date"
                 value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
+                min={getTwoYearsAgoYmd()}
+                max={getTodayYmd()}
+                onChange={(e) => {
+                  const clamped = clampDateRangeMax2Years(startDate, e.target.value, "end");
+                  setStartDate(clamped.startDate);
+                  setEndDate(clamped.endDate);
+                }}
                 aria-label="Tanggal akhir"
                 className="bg-transparent font-semibold text-slate-800 outline-none"
               />
             </div>
           )}
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-xl border border-slate-200/85 bg-white h-9 px-3 text-xs font-bold text-slate-700 ${CARD_SHADOW_CLS}`}
+          >
+            <CalendarDays className="h-3.5 w-3.5 text-brand" />
+            <span>{periodeLabel}</span>
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -650,7 +691,7 @@ export default function CustomerReportClient({
                 setSearchInput("");
                 setSearch("");
               }}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-slate-200 bg-white h-9 px-2.5 text-xs font-semibold text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Reset
@@ -669,23 +710,23 @@ export default function CustomerReportClient({
         <AnalyticsSkeleton cards={4} withTable />
       ) : (
         <>
-          {/* Hero Total Penjualan Pelanggan + 2-Row Companion Grid */}
+          {/* Hero Total Penjualan Pelanggan (ramping lg:col-span-4) + 2-Row Companion Grid */}
           <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-            <MotionCard index={0} className="lg:col-span-5">
+            <MotionCard index={0} className="lg:col-span-4">
               <div
-                className={`relative h-full overflow-hidden rounded-2xl bg-gradient-to-br from-[#be123c] via-[#d91c2b] to-[#b91c1c] p-5.5 text-white ${CARD_SHADOW_CLS}`}
+                className={`relative h-full overflow-hidden rounded-2xl bg-gradient-to-br from-[#be123c] via-[#d91c2b] to-[#b91c1c] p-4 text-white ${CARD_SHADOW_CLS}`}
               >
                 <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
                 <div className="pointer-events-none absolute -bottom-12 -left-8 h-36 w-36 rounded-full bg-black/10 blur-2xl" />
                 <CardWatermark
                   variant="users"
-                  className="pointer-events-none absolute -bottom-4 -right-3 h-28 w-28 select-none text-white opacity-[0.14]"
+                  className="pointer-events-none absolute top-[46%] right-4 h-16 w-16 -translate-y-1/2 select-none text-white opacity-[0.14]"
                 />
 
-                <div className="relative z-10 flex h-full flex-col justify-between gap-4">
+                <div className="relative z-10 flex h-full flex-col justify-between gap-3">
                   <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="inline-flex items-center gap-2 text-xs font-bold text-white/90">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="inline-flex items-center gap-2 text-xs font-bold text-white/95">
                         <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/15">
                           <Users className="h-3.5 w-3.5" />
                         </span>
@@ -696,60 +737,56 @@ export default function CustomerReportClient({
                         <button
                           type="button"
                           onClick={() => setSelectedCustomer(null)}
-                          className="inline-flex max-w-[160px] cursor-pointer items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-bold text-white backdrop-blur-xs hover:bg-white/30"
+                          className="inline-flex max-w-[140px] cursor-pointer items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 text-[10.5px] font-bold text-white backdrop-blur-xs hover:bg-white/30"
                         >
                           <span className="truncate">{selectedCustomer.nama}</span>
                           <X className="h-3 w-3 shrink-0" />
                         </button>
                       ) : (
-                        <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold backdrop-blur-xs">
-                          {formatNumber(parsed.totalTransaksi)} transaksi
+                        <span className="rounded-full bg-white/18 px-2.5 py-0.5 text-[10.5px] font-bold text-white">
+                          {formatNumber(parsed.totalTransaksi)} Trx
                         </span>
                       )}
                     </div>
 
-                    <div className="mt-3.5 font-heading text-3xl font-extrabold tracking-tight tabular-nums">
+                    <div className="mt-2.5 font-heading text-2xl font-extrabold tracking-tight tabular-nums">
                       {formatRp(parsed.totalPenjualan)}
-                    </div>
-                    <div className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-white/85">
-                      <CalendarDays className="h-3.5 w-3.5" />
-                      <span>{periodeLabel}</span>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3 border-t border-white/15 pt-3.5">
-                    <div className="flex items-center gap-2.5">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/15">
-                        <Receipt className="h-4 w-4" />
+                  <div className="grid grid-cols-2 gap-3 border-t border-white/15 pt-2.5">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/15">
+                        <Receipt className="h-3.5 w-3.5" />
                       </span>
                       <div className="min-w-0">
                         <div className="text-[11px] font-medium text-white/75">Transaksi</div>
-                        <div className="font-heading text-sm font-extrabold tabular-nums">
+                        <div className="font-heading text-xs font-extrabold tabular-nums">
                           {formatNumber(parsed.totalTransaksi)} nota
                         </div>
                       </div>
                     </div>
 
                     {selectedCustomer ? (
-                      <div className="flex items-center gap-2.5">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/15">
-                          <TrendingUp className="h-4 w-4" />
+                      <div className="flex items-center gap-2">
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/15">
+                          <TrendingUp className="h-3.5 w-3.5" />
                         </span>
                         <div className="min-w-0">
                           <div className="text-[11px] font-medium text-white/75">Rata-rata</div>
-                          <div className="truncate font-heading text-sm font-extrabold tabular-nums">
+                          <div className="truncate font-heading text-xs font-extrabold tabular-nums">
                             {formatRp(parsed.avgTransaksi)}
                           </div>
                         </div>
                       </div>
                     ) : (
-                      <div className="flex items-center gap-2.5">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/15">
-                          <UserCheck className="h-4 w-4" />
+                      <div className="flex items-center gap-2">
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/15">
+                          <UserCheck className="h-3.5 w-3.5" />
                         </span>
                         <div className="min-w-0">
                           <div className="text-[11px] font-medium text-white/75">Pelanggan Aktif</div>
-                          <div className="font-heading text-sm font-extrabold tabular-nums">
+                          <div className="font-heading text-xs font-extrabold tabular-nums">
                             {formatNumber(parsed.transactingCustomers)} orang
                           </div>
                         </div>
@@ -761,14 +798,14 @@ export default function CustomerReportClient({
             </MotionCard>
 
             {/* Kanan: 2-row proporsional */}
-            <div className="grid grid-cols-2 gap-3.5 lg:col-span-7">
+            <div className="grid grid-cols-2 gap-3.5 lg:col-span-8">
               <MotionCard index={1} className="col-span-2">
                 <div
-                  className={`dash-card-interactive relative flex h-full flex-col justify-center gap-2.5 overflow-hidden rounded-2xl border border-slate-200/85 bg-white p-4.5 ${CARD_SHADOW_CLS}`}
+                  className={`dash-card-interactive relative flex h-full min-h-[78px] flex-col justify-center gap-2 overflow-hidden rounded-2xl border border-slate-200/85 bg-white p-4 ${CARD_SHADOW_CLS}`}
                 >
                   <CardWatermark
                     variant="done"
-                    className="dash-watermark pointer-events-none absolute -bottom-3 -right-3 h-22 w-22 select-none text-slate-900 opacity-[0.04]"
+                    className="dash-watermark pointer-events-none absolute -right-4 -bottom-4 h-18 w-18 select-none text-slate-900 opacity-[0.04]"
                   />
                   <div className="relative z-10 flex items-center justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
@@ -779,7 +816,7 @@ export default function CustomerReportClient({
                         <div className="text-xs font-semibold text-slate-500">
                           Cakupan Pelanggan Periode Ini
                         </div>
-                        <div className="mt-0.5 font-heading text-lg font-extrabold tracking-tight text-slate-900">
+                        <div className="mt-0.5 font-heading text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">
                           {formatNumber(parsed.sudahCount)} dari {formatNumber(parsed.totalPelangganOutlet)}{" "}
                           pelanggan sudah datang
                         </div>
@@ -800,11 +837,11 @@ export default function CustomerReportClient({
 
               <MotionCard index={2}>
                 <div
-                  className={`dash-card-interactive relative flex h-full flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/85 bg-white p-4.5 ${CARD_SHADOW_CLS}`}
+                  className={`dash-card-interactive relative flex h-full min-h-[78px] flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/85 bg-white p-4 ${CARD_SHADOW_CLS}`}
                 >
                   <CardWatermark
                     variant="users"
-                    className="dash-watermark pointer-events-none absolute -bottom-3 -right-3 h-20 w-20 select-none text-slate-900 opacity-[0.04]"
+                    className="dash-watermark pointer-events-none absolute -right-4 -bottom-4 h-16 w-16 select-none text-slate-900 opacity-[0.04]"
                   />
                   <div className="relative z-10 flex items-center justify-between gap-2">
                     <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
@@ -814,9 +851,9 @@ export default function CustomerReportClient({
                       {formatNumber(parsed.totalPria)} L · {formatNumber(parsed.totalWanita)} P
                     </span>
                   </div>
-                  <div className="relative z-10 mt-3">
+                  <div className="relative z-10 mt-2.5">
                     <div className="text-xs font-semibold text-slate-500">Pelanggan Baru</div>
-                    <div className="mt-1 font-heading text-lg font-extrabold tracking-tight tabular-nums text-blue-600">
+                    <div className="mt-0.5 font-heading text-base font-extrabold tracking-tight tabular-nums text-blue-600">
                       {formatNumber(parsed.newCustomersCount)} orang
                     </div>
                   </div>
@@ -825,11 +862,11 @@ export default function CustomerReportClient({
 
               <MotionCard index={3}>
                 <div
-                  className={`dash-card-interactive relative flex h-full flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/85 bg-white p-4.5 ${CARD_SHADOW_CLS}`}
+                  className={`dash-card-interactive relative flex h-full min-h-[78px] flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/85 bg-white p-4 ${CARD_SHADOW_CLS}`}
                 >
                   <CardWatermark
                     variant="alert"
-                    className="dash-watermark pointer-events-none absolute -bottom-3 -right-3 h-20 w-20 select-none text-slate-900 opacity-[0.04]"
+                    className="dash-watermark pointer-events-none absolute -right-4 -bottom-4 h-16 w-16 select-none text-slate-900 opacity-[0.04]"
                   />
                   <div className="relative z-10 flex items-center justify-between gap-2">
                     <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-50 text-brand">
@@ -837,9 +874,9 @@ export default function CustomerReportClient({
                     </span>
                     <span className="text-[11px] font-semibold text-slate-400">Follow up WA</span>
                   </div>
-                  <div className="relative z-10 mt-3">
+                  <div className="relative z-10 mt-2.5">
                     <div className="text-xs font-semibold text-slate-500">Belum Transaksi</div>
-                    <div className="mt-1 font-heading text-lg font-extrabold tracking-tight tabular-nums text-brand">
+                    <div className="mt-0.5 font-heading text-base font-extrabold tracking-tight tabular-nums text-brand">
                       {formatNumber(parsed.belumCount)} orang
                     </div>
                   </div>
@@ -855,9 +892,8 @@ export default function CustomerReportClient({
             >
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5">
                 <div className="flex items-center gap-2.5">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-rose-50 text-brand">
-                    <Users className="h-4 w-4" />
-                  </span>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/images/laporan/pelanggan.webp" alt="" className="h-9 w-9 object-contain" />
                   <div>
                     <h2 className="font-heading text-sm font-extrabold text-slate-900">
                       Pelanggan Periode Ini
@@ -886,7 +922,7 @@ export default function CustomerReportClient({
                       value={searchInput}
                       onChange={(e) => setSearchInput(e.target.value)}
                       placeholder="Cari nama, HP, atau nota..."
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs font-medium text-slate-900 outline-none focus:border-brand focus:bg-white"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 h-9 pl-8 pr-3 text-xs font-medium text-slate-900 outline-none focus:border-brand focus:bg-white"
                     />
                   </div>
                 </div>
@@ -902,7 +938,6 @@ export default function CustomerReportClient({
                 <div className="dash-scroll grid max-h-[340px] grid-cols-1 gap-2.5 overflow-y-auto p-4 md:grid-cols-2">
                   {parsed.activeCoverageRows.map((c) => {
                     const isSudah = coverageTab === "sudah";
-                    const initial = c.nama ? c.nama.charAt(0).toUpperCase() : "?";
                     const waUrl = !isSudah && c.noHp ? buildWaLink(c.nama, c.noHp) : "";
                     const isSelected = selectedCustomer?.id === c.id;
                     return (
@@ -915,15 +950,7 @@ export default function CustomerReportClient({
                         }`}
                       >
                         <div className="flex min-w-0 items-center gap-3">
-                          <span
-                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-heading text-sm font-extrabold ${
-                              isSudah
-                                ? "bg-emerald-100/80 text-emerald-700"
-                                : "bg-rose-100/80 text-brand"
-                            }`}
-                          >
-                            {initial}
-                          </span>
+                          <CustomerAvatar gender={genderById[c.id] ?? parsed.trxRows.find((t) => t.pelangganId === c.id)?.pelangganGender} className="h-9 w-9" />
                           <div className="min-w-0">
                             <div className="truncate font-heading text-sm font-extrabold text-slate-900">
                               {c.nama}
@@ -1015,7 +1042,7 @@ export default function CustomerReportClient({
                         <th className="px-4 py-3 font-bold">Status Pesanan</th>
                         <th className="px-4 py-3 font-bold">Pembayaran</th>
                         <th className="px-4 py-3 font-bold">Metode</th>
-                        <th className="px-4 py-3 text-right font-bold">Total</th>
+                        <th className="px-4 py-3 font-bold">Total</th>
                         <th className="px-4 py-3 font-bold">Tanggal</th>
                       </tr>
                     </thead>
@@ -1060,7 +1087,7 @@ export default function CustomerReportClient({
                           <td className="px-4 py-3 font-semibold text-slate-600">
                             {row.metodePembayaran || "—"}
                           </td>
-                          <td className="px-4 py-3 text-right font-extrabold text-slate-900">
+                          <td className="px-4 py-3 font-extrabold text-slate-900">
                             {formatRp(row.totalAkhir)}
                           </td>
                           <td className="px-4 py-3 font-medium text-slate-500">

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
+  PieChart,
   Award,
   Banknote,
   BarChart3,
@@ -28,6 +29,7 @@ import {
   PanelLeftOpen,
   Receipt,
   Scale,
+  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Store,
@@ -42,6 +44,8 @@ import {
 
 import { useDashboard } from "@/components/dashboard/DashboardContext";
 import { MotionAccordion } from "@/components/dashboard/DashboardMotion";
+import ThemeToggle from "@/components/ThemeToggle";
+import AccountAvatar, { useAvatarGender } from "@/components/dashboard/AccountAvatar";
 import {
   canAccess,
   canAny,
@@ -52,6 +56,7 @@ import {
 type SubLink = {
   href: string;
   label: string;
+  exact?: boolean;
   icon: (cls: string) => ReactNode;
   visible: (u: DashboardUser) => boolean;
 };
@@ -65,60 +70,81 @@ type DropdownGroup = {
   items: SubLink[];
 };
 
+const GROUP_PASTEL: Record<
+  string,
+  { rowActive: string; iconActive: string; iconHover: string }
+> = {
+  "laporan-keuangan": {
+    rowActive: "bg-rose-50/95 text-rose-600",
+    iconActive: "bg-rose-100/95 text-rose-600",
+    iconHover: "group-hover:text-rose-500",
+  },
+  "transaksi-pelanggan": {
+    rowActive: "bg-sky-50/95 text-sky-700",
+    iconActive: "bg-sky-100/95 text-sky-600",
+    iconHover: "group-hover:text-sky-600",
+  },
+  "operasional-outlet": {
+    rowActive: "bg-violet-50/95 text-violet-700",
+    iconActive: "bg-violet-100/95 text-violet-600",
+    iconHover: "group-hover:text-violet-600",
+  },
+};
+
 const DROPDOWN_GROUPS: DropdownGroup[] = [
   {
     id: "laporan-keuangan",
     section: "Laporan Usaha",
     label: "Keuangan",
     defaultOpen: true,
-    icon: (cls) => <LineChart className={cls} strokeWidth={1.9} />,
+    icon: (cls) => <LineChart className={cls} strokeWidth={2.4} />,
     items: [
       {
         href: "/dashboard/laporan/penjualan",
         label: "Penjualan",
-        icon: (cls) => <TrendingUp className={cls} strokeWidth={1.85} />,
+        icon: (cls) => <TrendingUp className={cls} strokeWidth={2.4} />,
         visible: (u) => canAccess(u, "laporan", "read_omset"),
       },
       {
         href: "/dashboard/laporan/analisa-omset",
         label: "Analisa Omset",
-        icon: (cls) => <BarChart3 className={cls} strokeWidth={1.85} />,
+        icon: (cls) => <BarChart3 className={cls} strokeWidth={2.4} />,
         visible: (u) => canAny(u, "laporan", ["read_analisa_omset", "read_omset"]),
       },
       {
         href: "/dashboard/laporan/pengeluaran",
         label: "Pengeluaran",
-        icon: (cls) => <TrendingDown className={cls} strokeWidth={1.85} />,
+        icon: (cls) => <TrendingDown className={cls} strokeWidth={2.4} />,
         visible: (u) => canAccess(u, "laporan", "read_pengeluaran"),
       },
       {
         href: "/dashboard/laporan/pendapatan",
         label: "Pendapatan",
-        icon: (cls) => <Wallet className={cls} strokeWidth={1.85} />,
+        icon: (cls) => <Wallet className={cls} strokeWidth={2.4} />,
         visible: (u) => canAccess(u, "laporan", "read_pendapatan"),
       },
       {
         href: "/dashboard/laporan/deposit",
         label: "Deposit",
-        icon: (cls) => <Banknote className={cls} strokeWidth={1.85} />,
+        icon: (cls) => <Banknote className={cls} strokeWidth={2.4} />,
         visible: (u) => canAccess(u, "laporan", "read_pendapatan"),
       },
       {
         href: "/dashboard/laporan/piutang",
-        label: "Piutang",
-        icon: (cls) => <CreditCard className={cls} strokeWidth={1.85} />,
+        label: "Piutang Pelanggan",
+        icon: (cls) => <CreditCard className={cls} strokeWidth={2.4} />,
         visible: (u) => canAccess(u, "laporan", "read_debt"),
       },
       {
         href: "/dashboard/laporan/laba-rugi",
         label: "Laba & Rugi",
-        icon: (cls) => <Scale className={cls} strokeWidth={1.85} />,
+        icon: (cls) => <Scale className={cls} strokeWidth={2.4} />,
         visible: (u) => canAccess(u, "laporan", "read_profit_loss"),
       },
       {
         href: "/dashboard/laporan/keuntungan",
         label: "Keuntungan",
-        icon: (cls) => <CircleDollarSign className={cls} strokeWidth={1.85} />,
+        icon: (cls) => <CircleDollarSign className={cls} strokeWidth={2.4} />,
         visible: (u) => canAny(u, "laporan", ["read_keuntungan", "read_profit_loss"]),
       },
     ],
@@ -127,30 +153,30 @@ const DROPDOWN_GROUPS: DropdownGroup[] = [
     id: "transaksi-pelanggan",
     label: "Transaksi & Pelanggan",
     defaultOpen: false,
-    icon: (cls) => <Users className={cls} strokeWidth={1.9} />,
+    icon: (cls) => <Users className={cls} strokeWidth={2.4} />,
     items: [
       {
         href: "/dashboard/laporan/transaksi",
         label: "Semua Transaksi",
-        icon: (cls) => <Receipt className={cls} strokeWidth={1.85} />,
+        icon: (cls) => <Receipt className={cls} strokeWidth={2.4} />,
         visible: (u) => canAccess(u, "laporan", "read_transaction") || canAccess(u, "transaksi", "read"),
       },
       {
         href: "/dashboard/laporan/layanan",
         label: "Ringkasan Layanan",
-        icon: (cls) => <Sparkles className={cls} strokeWidth={1.85} />,
+        icon: (cls) => <Sparkles className={cls} strokeWidth={2.4} />,
         visible: (u) => canAccess(u, "laporan", "read_service_summary"),
       },
       {
         href: "/dashboard/laporan/pelanggan",
         label: "Laporan Pelanggan",
-        icon: (cls) => <Users className={cls} strokeWidth={1.85} />,
+        icon: (cls) => <Users className={cls} strokeWidth={2.4} />,
         visible: (u) => canAccess(u, "laporan", "read_customer"),
       },
       {
         href: "/dashboard/laporan/loyalitas",
         label: "Loyalitas Pelanggan",
-        icon: (cls) => <Award className={cls} strokeWidth={1.85} />,
+        icon: (cls) => <Award className={cls} strokeWidth={2.4} />,
         visible: (u) => canAccess(u, "laporan", "read_customer"),
       },
     ],
@@ -160,43 +186,43 @@ const DROPDOWN_GROUPS: DropdownGroup[] = [
     section: "Operasional",
     label: "Operasional Outlet",
     defaultOpen: false,
-    icon: (cls) => <Store className={cls} strokeWidth={1.9} />,
+    icon: (cls) => <Store className={cls} strokeWidth={2.4} />,
     items: [
       {
         href: "/dashboard/outlet",
         label: "Daftar Outlet",
-        icon: (cls) => <Building2 className={cls} strokeWidth={1.85} />,
+        icon: (cls) => <Building2 className={cls} strokeWidth={2.4} />,
         visible: () => true,
       },
       {
         href: "/dashboard/pelanggan",
         label: "Pelanggan",
-        icon: (cls) => <UserCheck className={cls} strokeWidth={1.85} />,
+        icon: (cls) => <UserCheck className={cls} strokeWidth={2.4} />,
         visible: (u) => canAccess(u, "pelanggan", "read"),
       },
       {
         href: "/dashboard/pengeluaran",
         label: "Catatan Pengeluaran",
-        icon: (cls) => <ClipboardList className={cls} strokeWidth={1.85} />,
+        icon: (cls) => <ClipboardList className={cls} strokeWidth={2.4} />,
         visible: (u) => canAccess(u, "pengeluaran", "read"),
       },
       {
         href: "/dashboard/layanan",
         label: "Layanan & Harga",
-        icon: (cls) => <SlidersHorizontal className={cls} strokeWidth={1.85} />,
+        icon: (cls) => <SlidersHorizontal className={cls} strokeWidth={2.4} />,
         visible: (u) => canReadServices(u),
-      },
-      {
-        href: "/dashboard/inventory",
-        label: "Stok Bahan",
-        icon: (cls) => <Package className={cls} strokeWidth={1.85} />,
-        visible: (u) => canAccess(u, "inventory", "read"),
       },
       {
         href: "/dashboard/karyawan",
         label: "Karyawan",
-        icon: (cls) => <UserCog className={cls} strokeWidth={1.85} />,
+        icon: (cls) => <UserCog className={cls} strokeWidth={2.4} />,
         visible: (u) => canAccess(u, "pegawai", "read"),
+      },
+      {
+        href: "/dashboard/hak-akses",
+        label: "Hak Akses",
+        icon: (cls) => <ShieldCheck className={cls} strokeWidth={2.4} />,
+        visible: (u) => canAny(u, "pegawai", ["read", "create", "update"]),
       },
     ],
   },
@@ -242,6 +268,7 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
   const [outletMenuOpen, setOutletMenuOpen] = useState(false);
   const outletMenuRef = useRef<HTMLDivElement | null>(null);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [avatarGender, setAvatarGender] = useAvatarGender(user?.actorId ?? "");
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [flyout, setFlyout] = useState<{ groupId: string; top: number } | null>(null);
@@ -400,14 +427,15 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
             priority
           />
         ) : (
-          <Image
-            src="/assets/dashboard/logo-piposmart-pro-wordmark.webp"
+          // Ukuran file pas dengan kerapatan layar supaya logo dan tagline tetap tajam.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src="/assets/dashboard/logo/wordmark-360.webp"
+            srcSet="/assets/dashboard/logo/wordmark-180.webp 1x, /assets/dashboard/logo/wordmark-225.webp 1.25x, /assets/dashboard/logo/wordmark-270.webp 1.5x, /assets/dashboard/logo/wordmark-360.webp 2x, /assets/dashboard/logo/wordmark-540.webp 3x"
             alt="Piposmart Pro"
-            width={168}
-            height={44}
-            unoptimized
-            className="h-9 w-auto max-w-[172px] shrink-0 object-contain transition-transform duration-200 group-hover:scale-[1.02]"
-            priority
+            width={180}
+            height={40}
+            className="shrink-0"
           />
         )}
       </Link>
@@ -415,6 +443,13 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
   }
 
   const isDashboardActive = pathname === "/dashboard";
+  const isRingkasanActive = pathname === "/dashboard/laporan/ringkasan";
+  const canRingkasan =
+    canAccess(user, "laporan", "read_daily_summary") ||
+    ["read_omset", "read_pengeluaran", "read_pendapatan", "read_profit_loss"].every((a) =>
+      canAccess(user, "laporan", a),
+    );
+  const isInventoryActive = pathname === "/dashboard/inventory";
   const isMembershipActive =
     pathname === "/dashboard/membership" || pathname.startsWith("/dashboard/membership/");
   const isDeviceActive =
@@ -445,34 +480,71 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
           onBlur={isIconOnly ? () => setHoveredTip(null) : undefined}
           aria-current={isDashboardActive ? "page" : undefined}
           aria-label={isIconOnly ? "Dashboard" : undefined}
-          className={`group relative flex items-center rounded-xl font-semibold transition-all duration-150 ${
-            isIconOnly ? "mx-auto h-10 w-10 justify-center" : "gap-2.5 px-3 py-2.5"
+          className={`group flex items-center rounded-xl font-semibold transition-all duration-150 ${
+            isIconOnly ? "mx-auto h-10 w-10 justify-center" : "gap-2.5 px-2.5 py-2"
           } ${
             isDashboardActive
-              ? "bg-[#fef0f0] text-brand before:absolute before:bottom-2 before:left-0 before:top-2 before:w-[3px] before:rounded-r-full before:bg-brand"
-              : `text-slate-700 hover:bg-rose-50/50 hover:text-slate-900 ${isIconOnly ? "" : "hover:translate-x-0.5"}`
+              ? "bg-rose-50/95 text-rose-600"
+              : "text-slate-700 hover:bg-slate-100/70 hover:text-slate-900"
           }`}
         >
-          <LayoutDashboard
-            className={`h-[18px] w-[18px] shrink-0 transition-colors ${
-              isDashboardActive ? "text-brand" : "text-slate-400 group-hover:text-brand"
+          <span
+            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors ${
+              isDashboardActive
+                ? "bg-rose-100/95 text-rose-600"
+                : "text-slate-400 group-hover:text-rose-500"
             }`}
-            strokeWidth={1.9}
-          />
+          >
+            <LayoutDashboard className="h-[17px] w-[17px]" strokeWidth={2.4} />
+          </span>
           {!isIconOnly && <span>Dashboard</span>}
         </Link>
 
-        {/* 2-4. Grup Dropdown */}
+        {/* Ringkasan usaha, tepat di bawah Dashboard */}
+        {canRingkasan && (
+          <Link
+            href="/dashboard/laporan/ringkasan"
+            onClick={() => {
+              setDrawerOpen(false);
+              setFlyout(null);
+            }}
+            onMouseEnter={isIconOnly ? (e) => showTip("Ringkasan", e.currentTarget) : undefined}
+            onMouseLeave={isIconOnly ? () => setHoveredTip(null) : undefined}
+            onFocus={isIconOnly ? (e) => showTip("Ringkasan", e.currentTarget) : undefined}
+            onBlur={isIconOnly ? () => setHoveredTip(null) : undefined}
+            aria-current={isRingkasanActive ? "page" : undefined}
+            aria-label={isIconOnly ? "Ringkasan" : undefined}
+            className={`group flex items-center rounded-xl font-semibold transition-all duration-150 ${
+              isIconOnly ? "mx-auto h-10 w-10 justify-center" : "gap-2.5 px-2.5 py-2"
+            } ${
+              isRingkasanActive
+                ? "bg-rose-50/95 text-rose-600"
+                : "text-slate-700 hover:bg-slate-100/70 hover:text-slate-900"
+            }`}
+          >
+            <span
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                isRingkasanActive ? "bg-rose-100/95 text-rose-600" : "text-slate-400 group-hover:text-rose-500"
+              }`}
+            >
+              <PieChart className="h-[17px] w-[17px]" strokeWidth={2.4} />
+            </span>
+            {!isIconOnly && <span>Ringkasan</span>}
+          </Link>
+        )}
+
+        {/* 2-4. Grup Dropdown (tanpa garis vertikal / horizontal) */}
         {DROPDOWN_GROUPS.map((grp) => {
           const visibleItems = grp.items.filter((it) => it.visible(user));
           if (visibleItems.length === 0) return null;
           const hasActiveChild = visibleItems.some((it) => pathname === it.href || pathname.startsWith(`${it.href}/`));
           const isOpen = openGroups[grp.id] ?? hasActiveChild;
           const isFlyoutOpen = isIconOnly && flyout?.groupId === grp.id;
+          const pastel = GROUP_PASTEL[grp.id] ?? GROUP_PASTEL["laporan-keuangan"];
 
           if (isIconOnly) {
             return (
-              <div key={grp.id} className={grp.section ? "mt-2 border-t border-slate-100 pt-2" : "pt-0.5"}>
+              <div key={grp.id} className={grp.section ? "mt-2 pt-1" : "pt-0.5"}>
                 <button
                   type="button"
                   aria-label={grp.label}
@@ -487,15 +559,15 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
                     if (!isFlyoutOpen) showTip(grp.label, e.currentTarget);
                   }}
                   onBlur={() => setHoveredTip(null)}
-                  className={`group relative mx-auto flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl transition-colors duration-150 ${
+                  className={`group mx-auto flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl transition-colors duration-150 ${
                     hasActiveChild || isFlyoutOpen
-                      ? "bg-[#fef0f0] text-brand before:absolute before:bottom-2 before:left-0 before:top-2 before:w-[3px] before:rounded-r-full before:bg-brand"
-                      : "text-slate-600 hover:bg-rose-50/50 hover:text-slate-900"
+                      ? pastel.iconActive
+                      : "text-slate-400 hover:bg-slate-100/70 hover:text-slate-700"
                   }`}
                 >
                   {grp.icon(
                     `h-[18px] w-[18px] shrink-0 transition-colors ${
-                      hasActiveChild || isFlyoutOpen ? "text-brand" : "text-slate-400 group-hover:text-brand"
+                      hasActiveChild || isFlyoutOpen ? "" : pastel.iconHover
                     }`,
                   )}
                 </button>
@@ -514,18 +586,22 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
                 type="button"
                 onClick={() => toggleGroup(grp.id)}
                 aria-expanded={isOpen}
-                className={`group flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 font-semibold transition-colors duration-150 ${
+                className={`group flex w-full cursor-pointer items-center justify-between rounded-xl px-2.5 py-2 font-semibold transition-colors duration-150 ${
                   hasActiveChild
-                    ? "text-slate-900 hover:bg-rose-50/50"
-                    : "text-slate-700 hover:bg-rose-50/40 hover:text-slate-900"
+                    ? "text-slate-900 hover:bg-slate-100/70"
+                    : "text-slate-700 hover:bg-slate-100/70 hover:text-slate-900"
                 }`}
               >
                 <span className="flex min-w-0 items-center gap-2.5">
-                  {grp.icon(
-                    `h-4 w-4 shrink-0 transition-colors ${
-                      hasActiveChild ? "text-brand" : "text-slate-400 group-hover:text-brand"
-                    }`,
-                  )}
+                  <span
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                      hasActiveChild
+                        ? pastel.iconActive
+                        : `text-slate-400 ${pastel.iconHover}`
+                    }`}
+                  >
+                    {grp.icon("h-[17px] w-[17px] shrink-0")}
+                  </span>
                   <span className="truncate">{grp.label}</span>
                 </span>
                 <ChevronDown
@@ -536,26 +612,30 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
               </button>
 
               <MotionAccordion open={isOpen}>
-                <div className="ml-3.5 mt-0.5 space-y-0.5 border-l border-slate-200/80 py-0.5 pl-2.5">
+                <div className="mt-0.5 space-y-0.5 py-0.5 pl-4">
                   {visibleItems.map((item) => {
-                    const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                    const active = pathname === item.href || (!item.exact && pathname.startsWith(`${item.href}/`));
                     return (
                       <Link
                         key={item.href}
                         href={item.href}
                         onClick={() => setDrawerOpen(false)}
                         aria-current={active ? "page" : undefined}
-                        className={`group relative flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12.5px] transition-all duration-150 ${
+                        className={`group flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-[12.5px] transition-all duration-150 ${
                           active
-                            ? "bg-[#fef0f0] font-semibold text-brand before:absolute before:bottom-1.5 before:left-0 before:top-1.5 before:w-[3px] before:rounded-r-full before:bg-brand"
-                            : "font-medium text-slate-500 hover:translate-x-0.5 hover:bg-rose-50/50 hover:text-slate-900"
+                            ? `${pastel.rowActive} font-bold`
+                            : "font-medium text-slate-600 hover:bg-slate-100/70 hover:text-slate-900"
                         }`}
                       >
-                        {item.icon(
-                          `h-[15px] w-[15px] shrink-0 transition-colors ${
-                            active ? "text-brand" : "text-slate-400 group-hover:text-brand"
-                          }`,
-                        )}
+                        <span
+                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                            active
+                              ? pastel.iconActive
+                              : `text-slate-400 ${pastel.iconHover}`
+                          }`}
+                        >
+                          {item.icon("h-[15px] w-[15px] shrink-0")}
+                        </span>
                         <span className="truncate">{item.label}</span>
                       </Link>
                     );
@@ -566,8 +646,41 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
           );
         })}
 
-        {/* 5. Berlangganan & Perangkat Aktif (tanpa tombol Keluar di sidebar) */}
-        <div className="mt-3 space-y-0.5 border-t border-slate-100 pt-3">
+        {/* Inventory: menu utama, langsung membuka stok barang */}
+        {canAccess(user, "inventory", "read") && (
+          <Link
+            href="/dashboard/inventory"
+            onClick={() => {
+              setDrawerOpen(false);
+              setFlyout(null);
+            }}
+            onMouseEnter={isIconOnly ? (e) => showTip("Inventory", e.currentTarget) : undefined}
+            onMouseLeave={isIconOnly ? () => setHoveredTip(null) : undefined}
+            onFocus={isIconOnly ? (e) => showTip("Inventory", e.currentTarget) : undefined}
+            onBlur={isIconOnly ? () => setHoveredTip(null) : undefined}
+            aria-current={isInventoryActive ? "page" : undefined}
+            aria-label={isIconOnly ? "Inventory" : undefined}
+            className={`group flex items-center rounded-xl font-semibold transition-all duration-150 ${
+              isIconOnly ? "mx-auto h-10 w-10 justify-center" : "gap-2.5 px-2.5 py-2"
+            } ${
+              isInventoryActive
+                ? "bg-amber-50/95 text-amber-700"
+                : "text-slate-700 hover:bg-slate-100/70 hover:text-slate-900"
+            }`}
+          >
+            <span
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                isInventoryActive ? "bg-amber-100/95 text-amber-600" : "text-slate-400 group-hover:text-amber-500"
+              }`}
+            >
+              <Package className="h-[17px] w-[17px]" strokeWidth={2.4} />
+            </span>
+            {!isIconOnly && <span>Inventory</span>}
+          </Link>
+        )}
+
+        {/* 5. Berlangganan & Perangkat Aktif (tanpa garis pemisah & tanpa tombol Keluar) */}
+        <div className="mt-2 space-y-0.5 pt-2">
           {!isIconOnly && (
             <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
               Akun &amp; Paket
@@ -587,20 +700,23 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
               onBlur={isIconOnly ? () => setHoveredTip(null) : undefined}
               aria-current={isMembershipActive ? "page" : undefined}
               aria-label={isIconOnly ? "Berlangganan" : undefined}
-              className={`group relative flex items-center rounded-xl font-medium transition-all duration-150 ${
-                isIconOnly ? "mx-auto h-10 w-10 justify-center" : "gap-2.5 px-3 py-2"
+              className={`group flex items-center rounded-xl font-medium transition-all duration-150 ${
+                isIconOnly ? "mx-auto h-10 w-10 justify-center" : "gap-2.5 px-2.5 py-2"
               } ${
                 isMembershipActive
-                  ? "bg-[#fef0f0] font-semibold text-brand before:absolute before:bottom-1.5 before:left-0 before:top-1.5 before:w-[3px] before:rounded-r-full before:bg-brand"
-                  : `text-slate-600 hover:bg-rose-50/50 hover:text-slate-900 ${isIconOnly ? "" : "hover:translate-x-0.5"}`
+                  ? "bg-amber-50/95 font-bold text-amber-700"
+                  : "text-slate-600 hover:bg-slate-100/70 hover:text-slate-900"
               }`}
             >
-              <Crown
-                className={`h-[18px] w-[18px] shrink-0 transition-colors ${
-                  isMembershipActive ? "text-brand" : "text-slate-400 group-hover:text-brand"
+              <span
+                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                  isMembershipActive
+                    ? "bg-amber-100/95 text-amber-600"
+                    : "text-slate-400 group-hover:text-amber-500"
                 }`}
-                strokeWidth={1.9}
-              />
+              >
+                <Crown className="h-[17px] w-[17px]" strokeWidth={2.4} />
+              </span>
               {!isIconOnly && <span>Berlangganan</span>}
             </Link>
           )}
@@ -617,20 +733,23 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
             onBlur={isIconOnly ? () => setHoveredTip(null) : undefined}
             aria-current={isDeviceActive ? "page" : undefined}
             aria-label={isIconOnly ? "Perangkat Aktif" : undefined}
-            className={`group relative flex items-center rounded-xl font-medium transition-all duration-150 ${
-              isIconOnly ? "mx-auto h-10 w-10 justify-center" : "gap-2.5 px-3 py-2"
+            className={`group flex items-center rounded-xl font-medium transition-all duration-150 ${
+              isIconOnly ? "mx-auto h-10 w-10 justify-center" : "gap-2.5 px-2.5 py-2"
             } ${
               isDeviceActive
-                ? "bg-[#fef0f0] font-semibold text-brand before:absolute before:bottom-1.5 before:left-0 before:top-1.5 before:w-[3px] before:rounded-r-full before:bg-brand"
-                : `text-slate-600 hover:bg-rose-50/50 hover:text-slate-900 ${isIconOnly ? "" : "hover:translate-x-0.5"}`
+                ? "bg-emerald-50/95 font-bold text-emerald-700"
+                : "text-slate-600 hover:bg-slate-100/70 hover:text-slate-900"
             }`}
           >
-            <MonitorSmartphone
-              className={`h-[18px] w-[18px] shrink-0 transition-colors ${
-                isDeviceActive ? "text-brand" : "text-slate-400 group-hover:text-brand"
+            <span
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                isDeviceActive
+                  ? "bg-emerald-100/95 text-emerald-600"
+                  : "text-slate-400 group-hover:text-emerald-500"
               }`}
-              strokeWidth={1.9}
-            />
+            >
+              <MonitorSmartphone className="h-[17px] w-[17px]" strokeWidth={2.4} />
+            </span>
             {!isIconOnly && <span>Perangkat Aktif</span>}
           </Link>
         </div>
@@ -638,7 +757,6 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
     );
   }
 
-  const initial = (user.name || user.email || "U").trim()[0]?.toUpperCase() ?? "U";
   const roleLabel = user.roleName || (user.actorType === "user" ? "Owner" : "Pegawai");
 
   return (
@@ -647,7 +765,7 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
         {/* Sidebar Desktop (Collapsible: 240px <-> 72px Icon-Only) */}
         <aside
           className={`relative hidden shrink-0 border-r border-slate-200/80 bg-white transition-[width] duration-200 ease-out lg:sticky lg:top-0 lg:z-40 lg:flex lg:h-screen lg:flex-col ${
-            collapsed ? "w-[72px]" : "w-60"
+            collapsed ? "w-[72px]" : "w-64"
           }`}
         >
           {/* Tombol Pill Toggle di Tepi Kanan Sidebar */}
@@ -712,7 +830,8 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
               </div>
               <div className="dash-scroll max-h-72 space-y-0.5 overflow-y-auto">
                 {activeFlyoutItems.map((item) => {
-                  const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                  const active = pathname === item.href || (!item.exact && pathname.startsWith(`${item.href}/`));
+                  const pastel = GROUP_PASTEL[activeFlyoutGroup.id] ?? GROUP_PASTEL["laporan-keuangan"];
                   return (
                     <Link
                       key={item.href}
@@ -722,15 +841,19 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
                       aria-current={active ? "page" : undefined}
                       className={`flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-xs transition-colors ${
                         active
-                          ? "bg-[#fef0f0] font-semibold text-brand"
-                          : "font-medium text-slate-700 hover:bg-rose-50/60 hover:text-slate-900"
+                          ? `${pastel.rowActive} font-bold`
+                          : "font-medium text-slate-700 hover:bg-slate-100/70 hover:text-slate-900"
                       }`}
                     >
-                      {item.icon(
-                        `h-[15px] w-[15px] shrink-0 ${active ? "text-brand" : "text-slate-400"}`,
-                      )}
+                      <span
+                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg ${
+                          active ? pastel.iconActive : "text-slate-400"
+                        }`}
+                      >
+                        {item.icon("h-[15px] w-[15px] shrink-0")}
+                      </span>
                       <span className="flex-1 truncate">{item.label}</span>
-                      {active && <Check className="h-3.5 w-3.5 shrink-0 text-brand" />}
+                      {active && <Check className="h-3.5 w-3.5 shrink-0" />}
                     </Link>
                   );
                 })}
@@ -784,13 +907,13 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
                 type="button"
                 aria-label="Buka menu"
                 onClick={() => setDrawerOpen(true)}
-                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 text-slate-700 transition hover:bg-slate-50 active:scale-95 lg:hidden"
+                className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-slate-200 text-slate-700 transition hover:bg-slate-50 active:scale-95 lg:hidden"
               >
                 <Menu className="h-4 w-4" />
               </button>
 
-              {/* Pemilih Cabang / Outlet — Custom Modern Popover Dropdown */}
-              {outlets.length > 0 && (
+              {/* Pemilih Cabang / Outlet — pada halaman Dashboard dipindah tepat di sebelah Paket */}
+              {outlets.length > 0 && pathname !== "/dashboard" && (
                 <div ref={outletMenuRef} className="relative">
                   {outlets.length > 1 ? (
                     <>
@@ -801,7 +924,7 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
                         aria-expanded={outletMenuOpen}
                         aria-label="Pilih cabang aktif"
                         onClick={() => setOutletMenuOpen((v) => !v)}
-                        className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold text-slate-900 transition disabled:opacity-60 ${
+                        className={`flex cursor-pointer items-center gap-2 rounded-full border px-4 h-11 text-xs font-bold text-slate-900 transition disabled:opacity-60 ${
                           outletMenuOpen
                             ? "border-brand/40 bg-white shadow-2xs ring-2 ring-brand/10"
                             : "border-slate-200/90 bg-slate-50/70 hover:border-slate-300 hover:bg-white"
@@ -882,7 +1005,7 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
                       </AnimatePresence>
                     </>
                   ) : (
-                    <div className="flex items-center gap-2 rounded-xl border border-slate-200/90 bg-slate-50/70 px-3 py-1.5">
+                    <div className="flex items-center gap-2 rounded-full border border-slate-200/90 bg-slate-50/70 px-4 h-11">
                       <Building2 className="h-3.5 w-3.5 shrink-0 text-brand" />
                       <span className="max-w-[220px] truncate text-xs font-bold text-slate-900">
                         {activeOutlet?.name ?? outlets[0].name}
@@ -904,28 +1027,27 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
               )}
             </div>
 
-            {/* Menu Profil Dropdown (Logout ada di sini, dengan konfirmasi) */}
-            <div ref={profileMenuRef} className="relative">
+            {/* Toggle Dark Mode + Menu Profil Dropdown (satu kapsul) */}
+            <div className="flex h-11 shrink-0 items-center gap-1 rounded-full border border-slate-200/90 bg-white p-1 shadow-2xs">
+              <ThemeToggle variant="dashboard" />
+              <span aria-hidden="true" className="h-5 w-px bg-slate-200" />
+              <div ref={profileMenuRef} className="relative">
               <button
                 type="button"
                 aria-haspopup="menu"
                 aria-expanded={profileMenuOpen}
                 aria-label="Menu profil akun"
                 onClick={() => setProfileMenuOpen((v) => !v)}
-                className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-1.5 shadow-xs transition ${
-                  profileMenuOpen
-                    ? "border-brand/45 bg-rose-50/40 ring-2 ring-brand/10"
-                    : "border-slate-200/90 bg-white hover:border-brand/35 hover:bg-slate-50/70"
+                className={`flex h-9 cursor-pointer items-center gap-2 rounded-full pl-1 pr-1 transition sm:pr-3 ${
+                  profileMenuOpen ? "bg-rose-50/60" : "hover:bg-slate-100"
                 }`}
               >
-                <div className="hidden text-right leading-tight sm:block">
-                  <div className="max-w-[180px] truncate text-xs font-bold text-slate-900">
+                <AccountAvatar gender={avatarGender} photo={user.photo} size={32} />
+                <span className="hidden text-left leading-tight sm:block">
+                  <span className="block max-w-[180px] truncate text-xs font-bold text-slate-900">
                     {user.name}
-                  </div>
-                  <div className="text-[11px] font-medium text-slate-500">{roleLabel}</div>
-                </div>
-                <span className="flex h-8.5 w-8.5 shrink-0 items-center justify-center rounded-xl bg-[#fef0f0] text-xs font-extrabold text-brand">
-                  {initial}
+                  </span>
+                  <span className="block text-[10.5px] font-medium text-slate-500">{roleLabel}</span>
                 </span>
                 <ChevronDown
                   className={`hidden h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-200 sm:block ${
@@ -946,9 +1068,7 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
                     className="absolute right-0 top-full z-50 mt-2 w-64 max-w-[90vw] overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-xl shadow-slate-900/10"
                   >
                     <div className="flex items-center gap-2.5 border-b border-slate-100 px-3 py-2.5">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#fef0f0] text-sm font-extrabold text-brand">
-                        {initial}
-                      </span>
+                      <AccountAvatar gender={avatarGender} photo={user.photo} size={44} />
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-xs font-extrabold text-slate-900">
                           {user.name}
@@ -963,6 +1083,31 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
                         </div>
                       </div>
                     </div>
+
+                    {!user.photo && (
+                    <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-3 py-2">
+                      <span className="text-xs font-semibold text-slate-500">Karakter</span>
+                      <div className="flex gap-1">
+                        {(["L", "P"] as const).map((g) => (
+                          <button
+                            key={g}
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={avatarGender === g}
+                            onClick={() => setAvatarGender(g)}
+                            className={`flex cursor-pointer items-center gap-1.5 rounded-full border py-0.5 pr-2.5 pl-0.5 text-[11px] font-bold transition ${
+                              avatarGender === g
+                                ? "border-brand/45 bg-rose-50/60 text-brand"
+                                : "border-slate-200 text-slate-600 hover:border-brand/35"
+                            }`}
+                          >
+                            <AccountAvatar gender={g} size={22} />
+                            {g === "L" ? "Pria" : "Wanita"}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    )}
 
                     <div className="space-y-0.5 py-1">
                       {canReadMembership && (
@@ -999,8 +1144,9 @@ export default function DashboardShell({ children }: { children: ReactNode }) {
                       </button>
                     </div>
                   </motion.div>
-                )}
-              </AnimatePresence>
+                  )}
+                </AnimatePresence>
+              </div>
             </div>
           </header>
 

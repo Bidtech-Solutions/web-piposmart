@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 
+import CustomerAvatar from "@/components/dashboard/CustomerAvatar";
 import { AnalyticsSkeleton } from "@/components/dashboard/charts/AnalyticsSkeleton";
 import { MotionCard, MotionSection } from "@/components/dashboard/DashboardMotion";
 import {
@@ -166,7 +167,7 @@ export default function CustomersOperationalClient() {
           type="button"
           onClick={() => setNonce((n) => n + 1)}
           aria-label="Muat ulang"
-          className="flex h-8.5 w-8.5 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
+          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
         </button>
@@ -231,7 +232,7 @@ export default function CustomersOperationalClient() {
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Cari nama, HP, kode..."
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs outline-none focus:border-brand focus:bg-white"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 h-9 pl-8 pr-3 text-xs outline-none focus:border-brand focus:bg-white"
                 />
               </div>
             </div>
@@ -250,7 +251,7 @@ export default function CustomersOperationalClient() {
                       <th className="px-4 py-3 font-bold">Gender</th>
                       <th className="px-4 py-3 font-bold">Alamat</th>
                       <th className="px-4 py-3 font-bold">Terdaftar</th>
-                      <th className="px-4 py-3 text-right font-bold">Aksi</th>
+                      <th className="px-4 py-3 font-bold">Aksi</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -263,12 +264,15 @@ export default function CustomersOperationalClient() {
                           className="dash-row-hover cursor-pointer"
                         >
                           <td className="px-4 py-3">
-                            <div className="font-bold text-slate-900">{c.nama}</div>
-                            {c.kode && (
-                              <div className="font-mono text-[10.5px] font-medium text-slate-400">
-                                {c.kode}
+                            <div className="flex items-center gap-2.5">
+                              <CustomerAvatar gender={c.jenisKelamin} className="h-8 w-8" />
+                              <div className="min-w-0">
+                                <div className="font-bold text-slate-900">{c.nama}</div>
+                                {c.kode && (
+                                  <div className="font-mono text-[10.5px] font-medium text-slate-400">{c.kode}</div>
+                                )}
                               </div>
-                            )}
+                            </div>
                           </td>
                           <td className="px-4 py-3 font-medium text-slate-700">{c.noHp || "—"}</td>
                           <td className="px-4 py-3 text-slate-600">{c.jenisKelamin || "—"}</td>
@@ -279,7 +283,7 @@ export default function CustomersOperationalClient() {
                             {c.createdAt ? formatDateID(c.createdAt) : "—"}
                           </td>
                           <td
-                            className="px-4 py-3 text-right"
+                            className="px-4 py-3"
                             onClick={(e) => e.stopPropagation()}
                           >
                             <div className="inline-flex items-center gap-1.5">

@@ -2,24 +2,8 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import {
-  Award,
-  Banknote,
-  BarChart3,
-  Check,
-  ChevronDown,
-  CircleDollarSign,
-  CreditCard,
-  Lock,
-  Receipt,
-  Scale,
-  Sparkles,
-  TrendingDown,
-  TrendingUp,
-  Users,
-  Wallet,
-} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, ChevronDown, Lock } from "lucide-react";
 
 import { useDashboard } from "@/components/dashboard/DashboardContext";
 import AnalisaOmsetClient from "@/components/dashboard/reports/AnalisaOmsetClient";
@@ -40,33 +24,10 @@ import {
   type ReportSlug,
 } from "@/lib/dashboard/reports-catalog";
 
-function reportIconForSlug(slug: ReportSlug, cls: string): ReactNode {
-  switch (slug) {
-    case "penjualan":
-      return <TrendingUp className={cls} strokeWidth={1.85} />;
-    case "analisa-omset":
-      return <BarChart3 className={cls} strokeWidth={1.85} />;
-    case "pendapatan":
-      return <Wallet className={cls} strokeWidth={1.85} />;
-    case "pengeluaran":
-      return <TrendingDown className={cls} strokeWidth={1.85} />;
-    case "deposit":
-      return <Banknote className={cls} strokeWidth={1.85} />;
-    case "piutang":
-      return <CreditCard className={cls} strokeWidth={1.85} />;
-    case "laba-rugi":
-      return <Scale className={cls} strokeWidth={1.85} />;
-    case "keuntungan":
-      return <CircleDollarSign className={cls} strokeWidth={1.85} />;
-    case "transaksi":
-      return <Receipt className={cls} strokeWidth={1.85} />;
-    case "layanan":
-      return <Sparkles className={cls} strokeWidth={1.85} />;
-    case "pelanggan":
-      return <Users className={cls} strokeWidth={1.85} />;
-    case "loyalitas":
-      return <Award className={cls} strokeWidth={1.85} />;
-  }
+// Ikon laporan 3D yang sama dengan app mobile.
+function ReportIcon({ slug, className }: { slug: ReportSlug; className: string }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={`/images/laporan/${slug}.webp`} alt="" className={`shrink-0 object-contain ${className}`} />;
 }
 
 export default function ReportDetailClient({ slug }: { slug: ReportSlug }) {
@@ -124,13 +85,13 @@ export default function ReportDetailClient({ slug }: { slug: ReportSlug }) {
         aria-expanded={switcherOpen}
         aria-label="Pilih jenis laporan"
         onClick={() => setSwitcherOpen((v) => !v)}
-        className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+        className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border h-9 px-3 text-xs font-semibold transition ${
           switcherOpen
             ? "border-brand/40 bg-white text-slate-900 shadow-2xs ring-2 ring-brand/10"
             : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:text-slate-900"
         }`}
       >
-        {reportIconForSlug(slug, "h-3.5 w-3.5 shrink-0 text-brand")}
+        <ReportIcon slug={slug} className="h-5 w-5" />
         <span>{meta.shortLabel}</span>
         <ChevronDown
           className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-200 ${
@@ -175,10 +136,7 @@ export default function ReportDetailClient({ slug }: { slug: ReportSlug }) {
                               : "font-medium text-slate-700 hover:bg-rose-50/60 hover:text-slate-900"
                           }`}
                         >
-                          {reportIconForSlug(
-                            r.slug,
-                            `h-[15px] w-[15px] shrink-0 ${active ? "text-brand" : "text-slate-400"}`,
-                          )}
+                          <ReportIcon slug={r.slug} className="h-6 w-6" />
                           <span className="flex-1 truncate">{r.shortLabel}</span>
                           {active && <Check className="h-3.5 w-3.5 shrink-0 text-brand" />}
                         </button>
@@ -212,10 +170,7 @@ export default function ReportDetailClient({ slug }: { slug: ReportSlug }) {
                               : "font-medium text-slate-700 hover:bg-rose-50/60 hover:text-slate-900"
                           }`}
                         >
-                          {reportIconForSlug(
-                            r.slug,
-                            `h-[15px] w-[15px] shrink-0 ${active ? "text-brand" : "text-slate-400"}`,
-                          )}
+                          <ReportIcon slug={r.slug} className="h-6 w-6" />
                           <span className="flex-1 truncate">{r.shortLabel}</span>
                           {active && <Check className="h-3.5 w-3.5 shrink-0 text-brand" />}
                         </button>

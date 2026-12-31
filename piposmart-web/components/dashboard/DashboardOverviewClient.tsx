@@ -1,13 +1,19 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
+import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   AlertTriangle,
   ArrowRight,
+  Building2,
   CalendarCheck,
+  CalendarDays,
+  Check,
   CheckCircle2,
+  CircleAlert,
+  ChevronDown,
   ChevronRight,
   CircleDollarSign,
   Crown,
@@ -16,6 +22,7 @@ import {
   EyeOff,
   Hourglass,
   Info,
+  Loader2,
   Lock,
   Package,
   TrendingDown,
@@ -39,10 +46,14 @@ import {
 } from "@/components/dashboard/LaundryWatermark";
 import SubscriptionQuickModal from "@/components/dashboard/SubscriptionQuickModal";
 import {
+  clampDateRangeMax2Years,
   dashFetch,
+  formatDateID,
   formatDateTimeID,
   formatNumber,
   formatRp,
+  getTodayYmd,
+  getTwoYearsAgoYmd,
   pickNumber,
   pickString,
   rangeFromPreset,
@@ -352,8 +363,20 @@ const DETAIL_TABS = [
 const CARD_SHADOW_CLS =
   "shadow-[0_2px_10px_-3px_rgba(15,23,42,0.08),0_4px_14px_-6px_rgba(15,23,42,0.06)]";
 
+const noopSubscribe = () => () => {};
+
+function getGreetingByHour(): string {
+  const jam = new Date().getHours();
+  if (jam >= 4 && jam < 11) return "Pagi";
+  if (jam >= 11 && jam < 15) return "Siang";
+  if (jam >= 15 && jam < 18) return "Sore";
+  return "Malam";
+}
+
 export default function DashboardOverviewClient() {
-  const { user, activeOutlet } = useDashboard();
+  const { user, outlets, activeOutlet, switchingOutlet, switchOutlet } = useDashboard();
+  const [outletMenuOpen, setOutletMenuOpen] = useState(false);
+  const outletMenuRef = useRef<HTMLDivElement | null>(null);
   const initialRange = rangeFromPreset("today");
   const [preset, setPreset] = useState<DatePreset>("today");
   const [startDate, setStartDate] = useState(initialRange.startDate);
@@ -362,6 +385,7 @@ export default function DashboardOverviewClient() {
   const [seriesMode, setSeriesMode] = useState<SeriesFilter>("semua");
   const [detailTab, setDetailTab] = useState<"keuangan" | "transaksi">("keuangan");
   const [showInfo, setShowInfo] = useState(false);
+  const [showStatusInfo, setShowStatusInfo] = useState(false);
   const hideNominal = useSyncExternalStore(
     subscribeHideNominal,
     getHideNominalSnapshot,
@@ -486,6 +510,33 @@ export default function DashboardOverviewClient() {
   }, [canReadDailyStatus]);
 
   useEffect(() => {
+    if (!outletMenuOpen) return;
+    function onOutside(e: MouseEvent) {
+      if (outletMenuRef.current && !outletMenuRef.current.contains(e.target as Node)) {
+        setOutletMenuOpen(false);
+      }
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setOutletMenuOpen(false);
+    }
+    document.addEventListener("mousedown", onOutside);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onOutside);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [outletMenuOpen]);
+
+  useEffect(() => {
+    if (!showStatusInfo) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setShowStatusInfo(false);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showStatusInfo]);
+
+  useEffect(() => {
     if (!drawerKey) return;
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") setDrawerKey(null);
@@ -522,6 +573,23 @@ export default function DashboardOverviewClient() {
     : null;
   const activeDrawerItems = drawerKey ? dailyStatus.items[drawerKey] ?? [] : [];
 
+  const sapaanWaktu = useSyncExternalStore(
+    noopSubscribe,
+    getGreetingByHour,
+    () => "Datang",
+  );
+  const greetingOutletName = activeOutlet?.name?.trim() || "Juragan";
+  const periodDateBadge = useMemo(
+    () =>
+      startDate === endDate
+        ? formatDateID(startDate)
+        : `${formatDateID(startDate).replace(
+            startDate.slice(0, 4) === endDate.slice(0, 4) ? ` ${startDate.slice(0, 4)}` : "",
+            "",
+          )} – ${formatDateID(endDate)}`,
+    [startDate, endDate],
+  );
+
   if (!hasAccess) {
     return (
       <div className="space-y-4">
@@ -545,146 +613,272 @@ export default function DashboardOverviewClient() {
     <div className="space-y-5">
       {/* Header Bersih + Selamat Datang + Kontrol Periode (tanpa Export) */}
       <MotionSection className="space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-3 sm:items-center">
-          <div className="space-y-0.5">
-            <div className="flex items-center gap-2">
-              <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">
-                Selamat Datang, {user.name}
+        <div className="space-y-3">
+          <div className="flex items-center gap-3">
+            <Image
+              src="/images/mascot_robot.png"
+              alt=""
+              width={64}
+              height={64}
+              priority
+              className="h-16 w-16 shrink-0 object-contain"
+            />
+            <div className="min-w-0 flex-1">
+              <h1 className="font-heading text-xl font-extrabold leading-snug tracking-tight text-slate-900 sm:text-2xl">
+                Selamat {sapaanWaktu}, <span className="text-brand">{greetingOutletName}</span>
               </h1>
+              <p className="mt-0.5 text-xs font-medium text-slate-500">
+                Raih penjualan terbaik hari ini
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
                 onClick={() => setShowInfo((v) => !v)}
                 aria-label="Penjelasan angka ringkasan"
                 title="Penjelasan angka ringkasan"
-                className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
+                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
               >
-                <Info className="h-3.5 w-3.5" />
+                <Info className="h-4 w-4" />
               </button>
               <button
                 type="button"
                 onClick={toggleHideNominal}
                 aria-label={hideNominal ? "Tampilkan nominal" : "Sembunyikan nominal"}
                 title={hideNominal ? "Tampilkan nominal" : "Sembunyikan nominal"}
-                className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
+                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
               >
-                {hideNominal ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                {hideNominal ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
-            <p className="text-xs font-semibold text-slate-500">
-              Ringkasan usaha{" "}
-              <span className="font-bold text-slate-700">{activeOutlet?.name || "Outlet Anda"}</span>{" "}
-              · {periodPhrase}
-            </p>
-            {planCard && (() => {
-              const isTrial = planCard.status === "TRIAL";
-              const isExpired = planCard.status === "EXPIRED";
-              const code = planCard.planCode;
-              const style = isExpired
-                ? {
-                    border: "border-rose-300/80 hover:border-rose-400",
-                    iconBg: "bg-brand text-white",
-                    title: "Berakhir",
-                    sub: "Perpanjang sekarang",
-                    icon: <AlertTriangle className="h-3.5 w-3.5" strokeWidth={2.3} />,
-                  }
-                : isTrial
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+              {/* Switch Outlet tepat di sebelah Paket agar langsung terlihat paket & sisa hari outlet ini */}
+              {outlets.length > 0 && (
+                <div ref={outletMenuRef} className="relative">
+                  {outlets.length > 1 ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={switchingOutlet}
+                        aria-haspopup="listbox"
+                        aria-expanded={outletMenuOpen}
+                        onClick={() => setOutletMenuOpen((v) => !v)}
+                        className={`flex h-14 w-64 cursor-pointer items-center gap-2.5 rounded-2xl border bg-white px-2.5 text-left text-xs font-bold text-slate-900 transition disabled:opacity-60 ${CARD_SHADOW_CLS} ${
+                          outletMenuOpen
+                            ? "border-brand/50 ring-2 ring-brand/15"
+                            : "border-slate-200/90 hover:border-brand/35"
+                        }`}
+                      >
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-brand">
+                          <Building2 className="h-5 w-5" />
+                        </span>
+                        <div className="min-w-0 flex-1 leading-tight">
+                          <div className="text-[11px] font-semibold text-slate-400">Outlet Aktif</div>
+                          <div className="mt-0.5 truncate text-xs font-extrabold text-slate-900">
+                            {activeOutlet?.name ?? outlets[0].name}
+                          </div>
+                        </div>
+                        {switchingOutlet ? (
+                          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-brand" />
+                        ) : (
+                          <ChevronDown
+                            className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform ${
+                              outletMenuOpen ? "rotate-180 text-brand" : ""
+                            }`}
+                          />
+                        )}
+                      </button>
+
+                      <AnimatePresence>
+                        {outletMenuOpen && (
+                          <motion.div
+                            role="listbox"
+                            aria-label="Pilih cabang outlet"
+                            initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                            transition={{ duration: 0.15 }}
+                            className="absolute left-0 top-full z-40 mt-1.5 w-72 max-w-[85vw] overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-xl"
+                          >
+                            <div className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
+                              Pilih Cabang Outlet
+                            </div>
+                            <div className="dash-scroll max-h-60 space-y-0.5 overflow-y-auto">
+                              {outlets.map((o) => {
+                                const isAct = o.id === activeOutlet?.id;
+                                const sub = [o.city, o.address].filter(Boolean).join(" • ");
+                                return (
+                                  <button
+                                    key={o.id}
+                                    type="button"
+                                    role="option"
+                                    aria-selected={isAct}
+                                    onClick={() => {
+                                      setOutletMenuOpen(false);
+                                      if (!isAct) void switchOutlet(o.id);
+                                    }}
+                                    className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition ${
+                                      isAct
+                                        ? "bg-[#fef0f0] text-brand"
+                                        : "text-slate-700 hover:bg-rose-50/60 hover:text-slate-900"
+                                    }`}
+                                  >
+                                    <span
+                                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                                        isAct
+                                          ? "bg-white text-brand shadow-2xs"
+                                          : "bg-slate-100 text-slate-500"
+                                      }`}
+                                    >
+                                      <Building2 className="h-3.5 w-3.5" />
+                                    </span>
+                                    <span className="min-w-0 flex-1">
+                                      <span className="block truncate text-xs font-bold leading-tight">
+                                        {o.name}
+                                      </span>
+                                      {sub && (
+                                        <span className="mt-0.5 block truncate text-[11px] font-normal text-slate-400">
+                                          {sub}
+                                        </span>
+                                      )}
+                                    </span>
+                                    {isAct && <Check className="h-4 w-4 shrink-0 text-brand" />}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </>
+                  ) : (
+                    <div
+                      className={`flex h-14 w-64 items-center gap-2.5 rounded-2xl border border-slate-200/90 bg-white px-2.5 ${CARD_SHADOW_CLS}`}
+                    >
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-brand">
+                        <Building2 className="h-5 w-5" />
+                      </span>
+                      <div className="min-w-0 flex-1 leading-tight">
+                        <div className="text-[11px] font-semibold text-slate-400">Outlet Aktif</div>
+                        <div className="mt-0.5 truncate text-xs font-extrabold text-slate-900">
+                          {activeOutlet?.name ?? outlets[0].name}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {planCard && (() => {
+                const isTrial = planCard.status === "TRIAL";
+                const isExpired = planCard.status === "EXPIRED";
+                const code = planCard.planCode;
+                const style = isExpired
                   ? {
-                      border: "border-sky-300/80 hover:border-sky-400",
-                      iconBg: "bg-sky-500 text-white",
-                      title: "Masa Trial",
-                      sub: planCard.daysLeft > 0 ? `Sisa ${planCard.daysLeft} hari` : "Trial aktif",
-                      icon: <Hourglass className="h-3.5 w-3.5" strokeWidth={2.2} />,
+                      iconBg: "bg-brand text-white",
+                      title: "Berakhir",
+                      sub: "Perpanjang sekarang",
+                      icon: <AlertTriangle className="h-3.5 w-3.5" strokeWidth={2.3} />,
                     }
-                  : code === "PRO"
+                  : isTrial
                     ? {
-                        border: "border-amber-500/50 hover:border-amber-500",
-                        iconBg:
-                          "bg-[linear-gradient(135deg,#8A6206_0%,#A77D10_40%,#D8AE3C_66%,#B8860B_84%,#7F5A05_100%)] text-white",
-                        title: `Paket ${planCard.planName.toUpperCase()}`,
-                        sub: planCard.daysLeft > 0 ? `Sisa ${planCard.daysLeft} hari` : "Aktif",
-                        icon: <Crown className="h-3.5 w-3.5" strokeWidth={2.2} />,
+                        iconBg: "bg-sky-500 text-white",
+                        title: "Masa Trial",
+                        sub: planCard.daysLeft > 0 ? `Sisa ${planCard.daysLeft} hari` : "Trial aktif",
+                        icon: <Hourglass className="h-3.5 w-3.5" strokeWidth={2.2} />,
                       }
-                    : code === "BUSINESS"
+                    : code === "PRO"
                       ? {
-                          border: "border-stone-400/60 hover:border-stone-500",
                           iconBg:
-                            "bg-[linear-gradient(135deg,#5E5748_0%,#746C5B_40%,#A79F8C_66%,#7D7462_84%,#5A5344_100%)] text-white",
+                            "bg-[linear-gradient(135deg,#8A6206_0%,#A77D10_40%,#D8AE3C_66%,#B8860B_84%,#7F5A05_100%)] text-white",
                           title: `Paket ${planCard.planName.toUpperCase()}`,
                           sub: planCard.daysLeft > 0 ? `Sisa ${planCard.daysLeft} hari` : "Aktif",
-                          icon: <Diamond className="h-3.5 w-3.5" strokeWidth={2.2} />,
+                          icon: <Crown className="h-3.5 w-3.5" strokeWidth={2.2} />,
                         }
-                      : {
-                          border: "border-amber-700/45 hover:border-amber-700/70",
-                          iconBg:
-                            "bg-[linear-gradient(135deg,#8E3410_0%,#B0531F_40%,#C9763E_66%,#B4501E_84%,#8A2E0E_100%)] text-white",
-                          title: `Paket ${planCard.planName.toUpperCase()}`,
-                          sub: planCard.daysLeft > 0 ? `Sisa ${planCard.daysLeft} hari` : "Aktif",
-                          icon: <Diamond className="h-3.5 w-3.5" strokeWidth={2.2} />,
-                        };
+                      : code === "BUSINESS"
+                        ? {
+                            iconBg:
+                              "bg-[linear-gradient(135deg,#5E5748_0%,#746C5B_40%,#A79F8C_66%,#7D7462_84%,#5A5344_100%)] text-white",
+                            title: `Paket ${planCard.planName.toUpperCase()}`,
+                            sub: planCard.daysLeft > 0 ? `Sisa ${planCard.daysLeft} hari` : "Aktif",
+                            icon: <Diamond className="h-3.5 w-3.5" strokeWidth={2.2} />,
+                          }
+                        : {
+                            iconBg:
+                              "bg-[linear-gradient(135deg,#8E3410_0%,#B0531F_40%,#C9763E_66%,#B4501E_84%,#8A2E0E_100%)] text-white",
+                            title: `Paket ${planCard.planName.toUpperCase()}`,
+                            sub: planCard.daysLeft > 0 ? `Sisa ${planCard.daysLeft} hari` : "Aktif",
+                            icon: <Diamond className="h-3.5 w-3.5" strokeWidth={2.2} />,
+                          };
 
-              const miniWatermark: WatermarkVariant = isExpired
-                ? "alert"
-                : isTrial
-                  ? "clock"
-                  : "crown";
-
-              return (
-                <div className="pt-1.5">
+                return (
                   <button
                     type="button"
                     onClick={() => setQuickSubOpen(true)}
                     title="Klik untuk kelola paket & top up saldo"
-                    className={`relative inline-flex w-fit cursor-pointer items-center gap-2.5 overflow-hidden rounded-xl border bg-white px-3 py-1.5 text-left transition hover:-translate-y-0.5 active:scale-[0.99] ${CARD_SHADOW_CLS} ${style.border}`}
+                    className={`relative flex h-14 w-44 cursor-pointer items-center gap-2.5 overflow-hidden rounded-2xl px-2.5 text-left shadow-[0_6px_16px_-8px_rgba(15,23,42,0.45)] transition duration-150 hover:-translate-y-0.5 hover:shadow-[0_14px_26px_-10px_rgba(15,23,42,0.5)] ${style.iconBg}`}
                   >
                     <CardWatermark
-                      variant={miniWatermark}
-                      className="pointer-events-none absolute -bottom-2 -right-2 h-11 w-11 select-none text-slate-900 opacity-[0.055]"
+                      variant={isExpired ? "alert" : isTrial ? "clock" : "crown"}
+                      className="pointer-events-none absolute top-1/2 right-4 h-10 w-10 -translate-y-1/2 select-none text-white opacity-25"
                     />
-                    <span
-                      className={`relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg shadow-2xs ${style.iconBg}`}
-                    >
+                    <span className="relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/25 [&>svg]:h-5 [&>svg]:w-5">
                       {style.icon}
                     </span>
-                    <div className="relative z-10 leading-tight">
-                      <div className="text-xs font-extrabold text-slate-900">{style.title}</div>
-                      <div
-                        className={`text-[10.5px] font-semibold ${
-                          isExpired || (!isTrial && planCard.daysLeft <= 7)
-                            ? "text-brand"
-                            : "text-slate-500"
-                        }`}
-                      >
-                        {style.sub}
-                      </div>
+                    <div className="relative z-10 min-w-0 flex-1 leading-tight">
+                      <div className="truncate text-[11px] font-semibold text-white/85">{style.title}</div>
+                      <div className="mt-0.5 truncate text-xs font-extrabold text-white">{style.sub}</div>
                     </div>
-                    <ChevronRight className="relative z-10 h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    <ChevronRight className="relative z-10 h-3.5 w-3.5 shrink-0 text-white/80" />
                   </button>
-                </div>
-              );
-            })()}
-          </div>
+                );
+              })()}
 
-          {(canReport || canSummary) && (
-            <SlidingSegmentedControl
-              layoutId="dash-period-pill"
-              variant="brand"
-              options={PERIOD_CHIPS}
-              value={preset === "7d" || preset === "30d" || preset === "year" ? "week" : preset}
-              onChange={(next) => {
-                if (next === "custom") {
-                  setPreset("custom");
-                } else {
-                  const r = rangeFromPreset(next);
-                  setPreset(next);
-                  setStartDate(r.startDate);
-                  setEndDate(r.endDate);
-                }
-              }}
-            />
-          )}
+            {(canReport || canSummary) && (
+              <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                <SlidingSegmentedControl
+                  layoutId="dash-period-pill"
+                  variant="brand"
+                  options={PERIOD_CHIPS}
+                  value={preset === "7d" || preset === "30d" || preset === "year" ? "week" : preset}
+                  onChange={(next) => {
+                    if (next === "custom") {
+                      setPreset("custom");
+                    } else {
+                      const r = rangeFromPreset(next);
+                      setPreset(next);
+                      setStartDate(r.startDate);
+                      setEndDate(r.endDate);
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setPreset("custom")}
+                  title="Pilih rentang tanggal"
+                  className={`flex h-14 w-60 cursor-pointer items-center gap-2.5 rounded-2xl border border-slate-200/90 bg-white px-2.5 text-left transition duration-150 hover:border-brand/50 ${CARD_SHADOW_CLS}`}
+                >
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand text-white shadow-sm shadow-brand/30">
+                    <CalendarDays className="h-4.5 w-4.5" />
+                  </span>
+                  <span className="min-w-0 flex-1 leading-tight">
+                    <span className="block text-[11px] font-semibold text-slate-400">
+                      {startDate === endDate ? "Tanggal" : "Periode"}
+                    </span>
+                    <span className="mt-0.5 block truncate text-xs font-extrabold tabular-nums text-slate-900">
+                      {periodDateBadge}
+                    </span>
+                  </span>
+                  <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Input Rentang Tanggal */}
+        {/* Input Rentang Tanggal (maks. 2 tahun) */}
         {(canReport || canSummary) && preset === "custom" && (
           <div
             className={`flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5 text-xs ${CARD_SHADOW_CLS}`}
@@ -693,18 +887,31 @@ export default function DashboardOverviewClient() {
             <input
               type="date"
               aria-label="Tanggal mulai"
+              min={getTwoYearsAgoYmd()}
+              max={getTodayYmd()}
               value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
+              onChange={(e) => {
+                const clamped = clampDateRangeMax2Years(e.target.value, endDate, "start");
+                setStartDate(clamped.startDate);
+                setEndDate(clamped.endDate);
+              }}
               className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-brand focus:bg-white"
             />
             <span className="font-semibold text-slate-400">s/d</span>
             <input
               type="date"
               aria-label="Tanggal selesai"
+              min={getTwoYearsAgoYmd()}
+              max={getTodayYmd()}
               value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
+              onChange={(e) => {
+                const clamped = clampDateRangeMax2Years(startDate, e.target.value, "end");
+                setStartDate(clamped.startDate);
+                setEndDate(clamped.endDate);
+              }}
               className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-brand focus:bg-white"
             />
+            <span className="text-[11px] font-medium text-slate-400">· Maks. 2 tahun</span>
           </div>
         )}
 
@@ -737,7 +944,7 @@ export default function DashboardOverviewClient() {
         </div>
       )}
 
-      {/* 1. 4 TILE METRIK PUTIH TENANG SEPERTI SEBELUMNYA + SHADOW & BOLD */}
+      {/* 1. 4 CARD METRIK — URUTAN: PENJUALAN, PENDAPATAN KOTOR, PENGELUARAN, PENDAPATAN BERSIH */}
       {(canReport || canSummary) &&
         (loadingRingkasan ? (
           <AnalyticsSkeleton cards={4} withChart withTable={false} />
@@ -751,52 +958,59 @@ export default function DashboardOverviewClient() {
                 key: "penjualan",
                 label: "Penjualan",
                 value: displayRp(ringkasan.keuangan.penjualan),
-                valueCls: "text-slate-900",
-                icon: <TrendingUp className="h-4 w-4" strokeWidth={2} />,
+                watermarkCls: "group-hover:text-blue-600",
+                iconCls: "bg-blue-50 text-blue-600",
+                icon: <TrendingUp className="h-4.5 w-4.5" strokeWidth={2.2} />,
                 watermark: "sales" as WatermarkVariant,
+              },
+              {
+                key: "kotor",
+                label: "Pendapatan Kotor",
+                value: displayRp(ringkasan.keuangan.pendapatanKotor),
+                watermarkCls: "group-hover:text-sky-600",
+                iconCls: "bg-sky-50 text-sky-600",
+                icon: <Wallet className="h-4.5 w-4.5" strokeWidth={2.2} />,
+                watermark: "wallet" as WatermarkVariant,
               },
               {
                 key: "pengeluaran",
                 label: "Pengeluaran",
                 value: displayRp(ringkasan.keuangan.totalPengeluaran),
-                valueCls: "text-brand",
-                icon: <TrendingDown className="h-4 w-4" strokeWidth={2} />,
+                watermarkCls: "group-hover:text-brand",
+                iconCls: "bg-rose-50 text-brand",
+                icon: <TrendingDown className="h-4.5 w-4.5" strokeWidth={2.2} />,
                 watermark: "receipt" as WatermarkVariant,
               },
               {
                 key: "bersih",
                 label: "Pendapatan Bersih",
                 value: displayRp(ringkasan.keuangan.pendapatanBersih),
-                valueCls:
-                  ringkasan.keuangan.pendapatanBersih < 0 ? "text-brand" : "text-emerald-600",
-                icon: <CircleDollarSign className="h-4 w-4" strokeWidth={2} />,
+                watermarkCls:
+                  ringkasan.keuangan.pendapatanBersih < 0 ? "group-hover:text-brand" : "group-hover:text-emerald-600",
+                iconCls:
+                  ringkasan.keuangan.pendapatanBersih < 0
+                    ? "bg-rose-50 text-brand"
+                    : "bg-emerald-50 text-emerald-600",
+                icon: <CircleDollarSign className="h-4.5 w-4.5" strokeWidth={2.2} />,
                 watermark: "profit" as WatermarkVariant,
-              },
-              {
-                key: "kotor",
-                label: "Pendapatan Kotor",
-                value: displayRp(ringkasan.keuangan.pendapatanKotor),
-                valueCls: "text-blue-600",
-                icon: <Wallet className="h-4 w-4" strokeWidth={2} />,
-                watermark: "wallet" as WatermarkVariant,
               },
             ].map((tile, i) => (
               <MotionCard key={tile.key} index={i}>
                 <div
-                  className={`dash-card-interactive h-full rounded-2xl border border-slate-200/80 bg-white p-4.5 ${CARD_SHADOW_CLS}`}
+                  className={`group relative flex h-full min-h-[118px] flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 transition duration-150 hover:border-brand hover:ring-1 hover:ring-brand ${CARD_SHADOW_CLS} hover:-translate-y-1 hover:shadow-[0_20px_36px_-12px_rgba(15,23,42,0.45)]`}
                 >
                   <CardWatermark
                     variant={tile.watermark}
-                    className="dash-watermark pointer-events-none absolute -bottom-3 -right-3 h-24 w-24 select-none text-slate-900 opacity-[0.045]"
+                    className={`pointer-events-none absolute -right-6 -bottom-6 h-24 w-24 select-none text-slate-900 opacity-[0.07] transition duration-200 group-hover:opacity-45 ${tile.watermarkCls}`}
                   />
-                  <div className="relative z-10">
-                    <span className="dash-card-icon flex h-8 w-8 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
+                  <div className="relative z-10 flex items-center justify-between gap-2">
+                    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${tile.iconCls}`}>
                       {tile.icon}
                     </span>
-                    <div className="mt-3 text-xs font-bold text-slate-600">{tile.label}</div>
-                    <div
-                      className={`mt-0.5 font-heading text-lg font-extrabold tracking-tight tabular-nums sm:text-xl ${tile.valueCls}`}
-                    >
+                  </div>
+                  <div className="relative z-10 mt-3">
+                    <div className="text-xs font-bold text-slate-500">{tile.label}</div>
+                    <div className="mt-0.5 font-heading text-lg font-extrabold tracking-tight tabular-nums text-slate-900 sm:text-xl">
                       {tile.value}
                     </div>
                   </div>
@@ -806,12 +1020,24 @@ export default function DashboardOverviewClient() {
           </section>
         ))}
 
-      {/* 2. 4 CARD STATUS PESANAN HARI INI (SAMA SEPERTI MOBILE) */}
+      {/* 2. 4 CARD STATUS PESANAN HARI INI (SAMA SEPERTI MOBILE + WATERMARK ATAS KANAN) */}
       {canReadDailyStatus && (
         <MotionSection delay={0.08} className="space-y-3">
-          <h2 className="font-heading text-sm font-extrabold text-slate-900">
-            Status Pesanan Hari Ini
-          </h2>
+          <div className="flex items-center gap-2">
+            <h2 className="font-heading text-sm font-extrabold text-slate-900">
+              Status Pesanan Hari Ini
+            </h2>
+            <button
+              type="button"
+              onClick={() => setShowStatusInfo((v) => !v)}
+              aria-haspopup="dialog"
+              aria-label="Keterangan status pesanan"
+              title="Keterangan status pesanan"
+              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
+            >
+              <CircleAlert className="h-3.5 w-3.5" />
+            </button>
+          </div>
 
           <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
             {DAILY_STATUS_CARDS.map((card, i) => {
@@ -822,11 +1048,11 @@ export default function DashboardOverviewClient() {
                   <button
                     type="button"
                     onClick={() => setDrawerKey(card.key)}
-                    className={`relative flex h-full w-full cursor-pointer flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br p-4 text-left text-white shadow-[0_6px_18px_-8px_rgba(15,23,42,0.28)] transition duration-150 hover:-translate-y-0.5 hover:shadow-[0_12px_24px_-10px_rgba(15,23,42,0.34)] active:scale-[0.99] ${card.gradient}`}
+                    className={`relative flex h-full min-h-[118px] w-full cursor-pointer flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br p-4 text-left text-white shadow-[0_6px_18px_-8px_rgba(15,23,42,0.28)] transition duration-150 hover:-translate-y-1 hover:shadow-[0_20px_36px_-12px_rgba(15,23,42,0.45)] hover:ring-2 hover:ring-slate-900/40 active:scale-[0.99] ${card.gradient}`}
                   >
                     <CardWatermark
                       variant={card.watermark}
-                      className="pointer-events-none absolute -bottom-3 -right-3 h-24 w-24 select-none text-white opacity-[0.15]"
+                      className="pointer-events-none absolute -right-6 -bottom-6 h-24 w-24 select-none text-white opacity-25"
                     />
                     <div className="relative z-10 flex w-full items-start justify-between gap-2">
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/20">
@@ -1172,6 +1398,68 @@ export default function DashboardOverviewClient() {
           </section>
         </MotionSection>
       )}
+
+      {/* Pop-up keterangan status pesanan */}
+      <AnimatePresence>
+        {showStatusInfo && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="status-info-title"
+          >
+            <motion.button
+              type="button"
+              aria-label="Tutup keterangan"
+              onClick={() => setShowStatusInfo(false)}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.16 }}
+              className="absolute inset-0 cursor-pointer bg-slate-900/40"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.97, y: 4 }}
+              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              className="relative w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <h3 id="status-info-title" className="font-heading text-base font-extrabold text-slate-900">
+                  Status Pesanan Hari Ini
+                </h3>
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => setShowStatusInfo(false)}
+                  aria-label="Tutup"
+                  className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition hover:bg-slate-50 hover:text-slate-900"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <p className="mt-2 text-xs font-medium text-slate-600">
+                Ringkasan pesanan layanan per hari ini. Pesanan yang belum selesai terbawa ke hari
+                berikutnya sampai diselesaikan.
+              </p>
+              <dl className="mt-3 space-y-2.5 border-t border-slate-100 pt-3 text-xs font-medium text-slate-600">
+                {[
+                  ["Baru Masuk", "Diterima hari ini, estimasi selesainya setelah hari ini."],
+                  ["Harus Selesai", "Belum selesai dan jatuh tempo hari ini."],
+                  ["Selesai", "Diselesaikan hari ini."],
+                  ["Terlambat", "Lewat estimasi dan belum selesai, termasuk dari hari sebelumnya."],
+                ].map(([term, desc]) => (
+                  <div key={term}>
+                    <dt className="font-bold text-slate-900">{term}</dt>
+                    <dd>{desc}</dd>
+                  </div>
+                ))}
+              </dl>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
       {/* Drawer Daftar Pesanan Harian */}
       <AnimatePresence>

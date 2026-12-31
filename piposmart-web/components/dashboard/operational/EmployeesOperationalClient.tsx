@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
+  ArrowRight,
   Building2,
   Mail,
   Phone,
@@ -157,7 +159,7 @@ export default function EmployeesOperationalClient() {
           type="button"
           onClick={() => setNonce((n) => n + 1)}
           aria-label="Muat ulang"
-          className="flex h-8.5 w-8.5 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
+          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
         </button>
@@ -200,16 +202,26 @@ export default function EmployeesOperationalClient() {
         </MotionCard>
       </section>
 
-      <SlidingSegmentedControl
-        layoutId="emp-op-tab"
-        variant="white"
-        options={[
-          { id: "employees", label: `Daftar Karyawan (${employees.length})` },
-          { id: "roles", label: `Role & Hak Akses (${roles.length})` },
-        ]}
-        value={tab}
-        onChange={setTab}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <SlidingSegmentedControl
+          layoutId="emp-op-tab"
+          variant="white"
+          options={[
+            { id: "employees", label: `Daftar Karyawan (${employees.length})` },
+            { id: "roles", label: `Role & Hak Akses (${roles.length})` },
+          ]}
+          value={tab}
+          onChange={setTab}
+        />
+        <Link
+          href="/dashboard/hak-akses"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-brand/30 bg-[#fef0f0] h-9 px-3 text-xs font-bold text-brand transition hover:bg-brand hover:text-white"
+        >
+          <ShieldCheck className="h-3.5 w-3.5" />
+          <span>Kelola Hak Akses</span>
+          <ArrowRight className="h-3.5 w-3.5" />
+        </Link>
+      </div>
 
       {error && (
         <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800">

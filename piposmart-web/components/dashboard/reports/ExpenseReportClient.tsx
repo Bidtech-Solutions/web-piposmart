@@ -32,12 +32,15 @@ import {
 } from "@/components/dashboard/DashboardMotion";
 import { CardWatermark, type WatermarkVariant } from "@/components/dashboard/LaundryWatermark";
 import {
+  clampDateRangeMax2Years,
   dashFetch,
   extractList,
   formatDateID,
   formatDateTimeID,
   formatNumber,
   formatRp,
+  getTodayYmd,
+  getTwoYearsAgoYmd,
   pickNumber,
   pickString,
   rangeFromPreset,
@@ -369,22 +372,30 @@ export default function ExpenseReportClient({
       {/* Bar Filter Simpel (Default Hari Ini + Minggu Ini, Bulan Ini, Tahun Ini, Rentang Tanggal) */}
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <SlidingSegmentedControl
-            layoutId="expense-period-pill"
-            variant="brand"
-            options={PERIOD_PRESETS}
-            value={preset === "7d" || preset === "30d" ? "week" : preset}
-            onChange={(next) => {
-              if (next === "custom") {
-                setPreset("custom");
-              } else {
-                const r = rangeFromPreset(next);
-                setPreset(next);
-                setStartDate(r.startDate);
-                setEndDate(r.endDate);
-              }
-            }}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <SlidingSegmentedControl
+              layoutId="expense-period-pill"
+              variant="brand"
+              options={PERIOD_PRESETS}
+              value={preset === "7d" || preset === "30d" ? "week" : preset}
+              onChange={(next) => {
+                if (next === "custom") {
+                  setPreset("custom");
+                } else {
+                  const r = rangeFromPreset(next);
+                  setPreset(next);
+                  setStartDate(r.startDate);
+                  setEndDate(r.endDate);
+                }
+              }}
+            />
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-xl border border-slate-200/85 bg-white h-9 px-3 text-xs font-bold text-slate-700 ${CARD_SHADOW_CLS}`}
+            >
+              <CalendarDays className="h-3.5 w-3.5 text-brand" />
+              <span>{periodRangeLabel}</span>
+            </span>
+          </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {selectedKategoriName && (
@@ -401,7 +412,7 @@ export default function ExpenseReportClient({
               <button
                 type="button"
                 onClick={resetFilters}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-[0.98]"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-slate-200 bg-white h-9 px-2.5 text-xs font-semibold text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-[0.98]"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span>Reset</span>
@@ -411,13 +422,19 @@ export default function ExpenseReportClient({
         </div>
 
         {preset === "custom" && (
-          <div className={`inline-flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2 text-xs ${CARD_SHADOW_CLS}`}>
-            <span className="font-bold text-slate-600">Rentang Tanggal:</span>
+          <div className={`inline-flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-white min-h-9 px-3.5 py-1 text-xs ${CARD_SHADOW_CLS}`}>
+            <span className="font-bold text-slate-600">Rentang (maks. 2 tahun):</span>
             <input
               type="date"
               aria-label="Tanggal mulai"
               value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
+              min={getTwoYearsAgoYmd()}
+              max={getTodayYmd()}
+              onChange={(e) => {
+                const clamped = clampDateRangeMax2Years(e.target.value, endDate, "start");
+                setStartDate(clamped.startDate);
+                setEndDate(clamped.endDate);
+              }}
               className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-brand focus:bg-white"
             />
             <span className="font-semibold text-slate-400">s/d</span>
@@ -425,7 +442,13 @@ export default function ExpenseReportClient({
               type="date"
               aria-label="Tanggal selesai"
               value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
+              min={getTwoYearsAgoYmd()}
+              max={getTodayYmd()}
+              onChange={(e) => {
+                const clamped = clampDateRangeMax2Years(startDate, e.target.value, "end");
+                setStartDate(clamped.startDate);
+                setEndDate(clamped.endDate);
+              }}
               className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-brand focus:bg-white"
             />
           </div>
@@ -442,35 +465,31 @@ export default function ExpenseReportClient({
         <AnalyticsSkeleton cards={4} withChart withTable />
       ) : (
         <>
-          {/* BLOK 1: HERO CARD MERAH TOTAL PENGELUARAN (SEPERTI MOBILE) + 3 CARD METRIK BERIKON */}
+          {/* BLOK 1: HERO CARD MERAH TOTAL PENGELUARAN (RAMPING & PADAT lg:col-span-4) + 3 CARD METRIK BERIKON */}
           <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-            <MotionCard index={0} className="lg:col-span-5">
-              <div className="relative flex h-full flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br from-[#D91E3C] to-[#A3162D] p-5 text-white shadow-[0_12px_28px_-10px_rgba(201,28,57,0.45)]">
+            <MotionCard index={0} className="lg:col-span-4">
+              <div className="relative flex h-full flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br from-[#D91E3C] to-[#A3162D] p-4 text-white shadow-[0_12px_28px_-10px_rgba(201,28,57,0.45)]">
                 <Receipt
-                  className="pointer-events-none absolute -bottom-5 -right-5 h-36 w-36 text-white/10"
+                  className="pointer-events-none absolute top-[46%] right-4 h-16 w-16 -translate-y-1/2 text-white/12"
                   strokeWidth={1.6}
                 />
                 <div className="relative z-10">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-2 text-xs font-bold text-white">
                       <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/18">
                         <ShoppingBag className="h-3.5 w-3.5 text-white" />
                       </span>
                       Total Pengeluaran
                     </span>
-                    <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-extrabold text-white">
+                    <span className="rounded-full bg-white/18 px-2.5 py-0.5 text-[10.5px] font-bold text-white">
                       {formatNumber(parsed.totalTransaksi)} Transaksi
                     </span>
                   </div>
-                  <div className="mt-3 font-heading text-3xl font-extrabold tracking-tight tabular-nums text-white">
-                    {formatRp(parsed.totalExpense)}
-                  </div>
-                  <div className="mt-1 flex items-center gap-1.5 text-xs font-medium text-white/80">
-                    <CalendarDays className="h-3.5 w-3.5" />
-                    <span>{periodRangeLabel}</span>
-                  </div>
                 </div>
-                <div className="relative z-10 mt-4 grid grid-cols-2 gap-3 border-t border-white/20 pt-3.5">
+                <div className="relative z-10 flex flex-1 items-center py-2 font-heading text-3xl font-extrabold tracking-tight tabular-nums text-white">
+                  {formatRp(parsed.totalExpense)}
+                </div>
+                <div className="relative z-10 grid grid-cols-2 gap-3 border-t border-white/20 pt-2.5">
                   <div className="flex items-center gap-2">
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/16">
                       <Receipt className="h-3.5 w-3.5 text-white" />
@@ -497,12 +516,12 @@ export default function ExpenseReportClient({
               </div>
             </MotionCard>
 
-            <div className="grid grid-cols-2 gap-3.5 lg:col-span-7">
+            <div className="grid grid-cols-2 gap-3.5 lg:col-span-8">
               <MotionCard index={1} className="col-span-2">
-                <div className={`dash-card-interactive relative flex h-full items-center justify-between gap-4 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4.5 ${CARD_SHADOW_CLS}`}>
+                <div className={`dash-card-interactive relative flex h-full min-h-[78px] items-center justify-between gap-4 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 ${CARD_SHADOW_CLS}`}>
                   <CardWatermark
                     variant="receipt"
-                    className="dash-watermark pointer-events-none absolute -bottom-3 -right-3 h-22 w-22 select-none text-slate-900 opacity-[0.04]"
+                    className="dash-watermark pointer-events-none absolute -right-4 -bottom-4 h-18 w-18 select-none text-slate-900 opacity-[0.04]"
                   />
                   <div className="relative z-10 flex min-w-0 items-center gap-3.5">
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-brand">
@@ -551,10 +570,10 @@ export default function ExpenseReportClient({
                 },
               ].map((m, idx) => (
                 <MotionCard key={m.key} index={idx + 2}>
-                  <div className={`dash-card-interactive relative flex h-full items-center gap-3.5 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4.5 ${CARD_SHADOW_CLS}`}>
+                  <div className={`dash-card-interactive relative flex h-full min-h-[78px] items-center gap-3.5 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 ${CARD_SHADOW_CLS}`}>
                     <CardWatermark
                       variant={m.wm}
-                      className="dash-watermark pointer-events-none absolute -bottom-3 -right-3 h-20 w-20 select-none text-slate-900 opacity-[0.04]"
+                      className="dash-watermark pointer-events-none absolute -right-4 -bottom-4 h-16 w-16 select-none text-slate-900 opacity-[0.04]"
                     />
                     <span className={`relative z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${m.iconWrap}`}>
                       {m.icon}
@@ -714,7 +733,7 @@ export default function ExpenseReportClient({
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Cari nama / kategori / penginput..."
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs font-medium text-slate-900 outline-none focus:border-brand focus:bg-white"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 h-9 pl-8 pr-3 text-xs font-medium text-slate-900 outline-none focus:border-brand focus:bg-white"
                   />
                 </div>
               </div>
@@ -737,7 +756,7 @@ export default function ExpenseReportClient({
                         <th className="px-4 py-3 font-bold">Nama Pengeluaran</th>
                         <th className="px-4 py-3 font-bold">Kategori</th>
                         <th className="px-4 py-3 font-bold">Diinput Oleh</th>
-                        <th className="px-4 py-3 text-right font-bold">Nominal</th>
+                        <th className="px-4 py-3 font-bold">Nominal</th>
                         <th className="w-8 px-2 py-3" aria-hidden="true" />
                       </tr>
                     </thead>
@@ -762,7 +781,7 @@ export default function ExpenseReportClient({
                           <td className="px-4 py-3 font-semibold text-slate-600">
                             {item.penginput}
                           </td>
-                          <td className="whitespace-nowrap px-4 py-3 text-right font-extrabold text-brand">
+                          <td className="whitespace-nowrap px-4 py-3 font-extrabold text-brand">
                             -{formatRp(item.jumlah)}
                           </td>
                           <td className="px-2 py-3 text-slate-400">
@@ -827,7 +846,7 @@ export default function ExpenseReportClient({
               <div className="dash-scroll flex-1 space-y-4 overflow-y-auto p-5 text-xs">
                 {/* Kartu Hero Merah (persis PengeluaranDetailPage mobile) */}
                 <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#D91E3C] to-[#A3162D] p-5 text-white shadow-md">
-                  <Receipt className="pointer-events-none absolute -bottom-4 -right-4 h-28 w-28 text-white/10" />
+                  <Receipt className="pointer-events-none absolute top-[46%] right-4 h-16 w-16 -translate-y-1/2 text-white/12" />
                   <div className="relative z-10">
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-white/85">

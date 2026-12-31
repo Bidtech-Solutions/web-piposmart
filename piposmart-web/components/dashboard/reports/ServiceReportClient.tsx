@@ -26,11 +26,14 @@ import {
 } from "@/components/dashboard/DashboardMotion";
 import { CardWatermark } from "@/components/dashboard/LaundryWatermark";
 import {
+  clampDateRangeMax2Years,
   dashFetch,
   extractList,
   formatDateID,
   formatNumber,
   formatRp,
+  getTodayYmd,
+  getTwoYearsAgoYmd,
   pickNumber,
   pickString,
   rangeFromPreset,
@@ -357,7 +360,7 @@ export default function ServiceReportClient({
             type="button"
             onClick={() => setNonce((n) => n + 1)}
             aria-label="Muat ulang"
-            className="flex h-8.5 w-8.5 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
           >
             <RefreshCw className={`h-3.5 w-3.5 transition-transform duration-300 ${loading ? "animate-spin" : ""}`} />
           </button>
@@ -375,11 +378,17 @@ export default function ServiceReportClient({
             onChange={handlePresetChange}
           />
           {preset === "custom" && (
-            <div className="flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-2.5 py-1 text-xs shadow-2xs">
+            <div className="flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white h-9 px-2.5 text-xs shadow-2xs">
               <input
                 type="date"
                 value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
+                min={getTwoYearsAgoYmd()}
+                max={getTodayYmd()}
+                onChange={(e) => {
+                  const clamped = clampDateRangeMax2Years(e.target.value, endDate, "start");
+                  setStartDate(clamped.startDate);
+                  setEndDate(clamped.endDate);
+                }}
                 aria-label="Tanggal mulai"
                 className="bg-transparent font-semibold text-slate-800 outline-none"
               />
@@ -387,12 +396,24 @@ export default function ServiceReportClient({
               <input
                 type="date"
                 value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
+                min={getTwoYearsAgoYmd()}
+                max={getTodayYmd()}
+                onChange={(e) => {
+                  const clamped = clampDateRangeMax2Years(startDate, e.target.value, "end");
+                  setStartDate(clamped.startDate);
+                  setEndDate(clamped.endDate);
+                }}
                 aria-label="Tanggal akhir"
                 className="bg-transparent font-semibold text-slate-800 outline-none"
               />
             </div>
           )}
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-xl border border-slate-200/85 bg-white h-9 px-3 text-xs font-bold text-slate-700 ${CARD_SHADOW_CLS}`}
+          >
+            <CalendarDays className="h-3.5 w-3.5 text-brand" />
+            <span>{periodeLabel}</span>
+          </span>
         </div>
 
         <SlidingSegmentedControl
@@ -414,61 +435,57 @@ export default function ServiceReportClient({
         <AnalyticsSkeleton cards={4} withChart withTable />
       ) : (
         <>
-          {/* Hero Total Penjualan Layanan + 2-Row Companion Grid */}
+          {/* Hero Total Penjualan Layanan (ramping lg:col-span-4) + 2-Row Companion Grid */}
           <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-            <MotionCard index={0} className="lg:col-span-5">
+            <MotionCard index={0} className="lg:col-span-4">
               <div
-                className={`relative h-full overflow-hidden rounded-2xl bg-gradient-to-br from-[#be123c] via-[#d91c2b] to-[#b91c1c] p-5.5 text-white ${CARD_SHADOW_CLS}`}
+                className={`relative h-full overflow-hidden rounded-2xl bg-gradient-to-br from-[#be123c] via-[#d91c2b] to-[#b91c1c] p-4 text-white ${CARD_SHADOW_CLS}`}
               >
                 <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
                 <div className="pointer-events-none absolute -bottom-12 -left-8 h-36 w-36 rounded-full bg-black/10 blur-2xl" />
                 <CardWatermark
                   variant="layers"
-                  className="pointer-events-none absolute -bottom-4 -right-3 h-28 w-28 select-none text-white opacity-[0.14]"
+                  className="pointer-events-none absolute top-[46%] right-4 h-16 w-16 -translate-y-1/2 select-none text-white opacity-[0.14]"
                 />
 
-                <div className="relative z-10 flex h-full flex-col justify-between gap-4">
+                <div className="relative z-10 flex h-full flex-col justify-between gap-3">
                   <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="inline-flex items-center gap-2 text-xs font-bold text-white/90">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="inline-flex items-center gap-2 text-xs font-bold text-white/95">
                         <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/15">
                           <Layers className="h-3.5 w-3.5" />
                         </span>
                         <span>Total Penjualan Layanan</span>
                       </div>
-                      <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold backdrop-blur-xs">
-                        {formatNumber(parsed.totalLayanan)} layanan
+                      <span className="rounded-full bg-white/18 px-2.5 py-0.5 text-[10.5px] font-bold text-white">
+                        {formatNumber(parsed.totalLayanan)} Layanan
                       </span>
                     </div>
 
-                    <div className="mt-3.5 font-heading text-3xl font-extrabold tracking-tight tabular-nums">
+                    <div className="mt-2.5 font-heading text-2xl font-extrabold tracking-tight tabular-nums">
                       {formatRp(parsed.totalHarga)}
-                    </div>
-                    <div className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-white/85">
-                      <CalendarDays className="h-3.5 w-3.5" />
-                      <span>{periodeLabel}</span>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3 border-t border-white/15 pt-3.5">
-                    <div className="flex items-center gap-2.5">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/15">
-                        <Receipt className="h-4 w-4" />
+                  <div className="grid grid-cols-2 gap-3 border-t border-white/15 pt-2.5">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/15">
+                        <Receipt className="h-3.5 w-3.5" />
                       </span>
                       <div className="min-w-0">
                         <div className="text-[11px] font-medium text-white/75">Total Pesanan</div>
-                        <div className="font-heading text-sm font-extrabold tabular-nums">
+                        <div className="font-heading text-xs font-extrabold tabular-nums">
                           {formatNumber(parsed.totalPesanan)} pesanan
                         </div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2.5">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/15">
-                        <Layers className="h-4 w-4" />
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/15">
+                        <Layers className="h-3.5 w-3.5" />
                       </span>
                       <div className="min-w-0">
                         <div className="text-[11px] font-medium text-white/75">Status Filter</div>
-                        <div className="truncate font-heading text-sm font-extrabold">
+                        <div className="truncate font-heading text-xs font-extrabold">
                           {statusMode === "include" ? "Include Batal" : statusMode === "exclude" ? "Exclude Batal" : "Batal"}
                         </div>
                       </div>
@@ -479,14 +496,14 @@ export default function ServiceReportClient({
             </MotionCard>
 
             {/* Kanan: 2-row proporsional */}
-            <div className="grid grid-cols-2 gap-3.5 lg:col-span-7">
+            <div className="grid grid-cols-2 gap-3.5 lg:col-span-8">
               <MotionCard index={1} className="col-span-2">
                 <div
-                  className={`dash-card-interactive relative flex h-full items-center justify-between gap-4 overflow-hidden rounded-2xl border border-slate-200/85 bg-white p-4.5 ${CARD_SHADOW_CLS}`}
+                  className={`dash-card-interactive relative flex h-full min-h-[78px] items-center justify-between gap-4 overflow-hidden rounded-2xl border border-slate-200/85 bg-white p-4 ${CARD_SHADOW_CLS}`}
                 >
                   <CardWatermark
                     variant="laundry"
-                    className="dash-watermark pointer-events-none absolute -bottom-3 -right-3 h-22 w-22 select-none text-slate-900 opacity-[0.04]"
+                    className="dash-watermark pointer-events-none absolute -right-4 -bottom-4 h-18 w-18 select-none text-slate-900 opacity-[0.04]"
                   />
                   <div className="relative z-10 flex min-w-0 items-center gap-3.5">
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
@@ -494,7 +511,7 @@ export default function ServiceReportClient({
                     </span>
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-slate-500">Total Quantity</div>
-                      <div className="mt-0.5 truncate font-heading text-xl font-extrabold tracking-tight tabular-nums text-slate-900">
+                      <div className="mt-0.5 truncate font-heading text-lg font-extrabold tracking-tight tabular-nums text-slate-900">
                         {parsed.totalQuantityText}
                       </div>
                     </div>
@@ -507,11 +524,11 @@ export default function ServiceReportClient({
 
               <MotionCard index={2}>
                 <div
-                  className={`dash-card-interactive relative flex h-full flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/85 bg-white p-4.5 ${CARD_SHADOW_CLS}`}
+                  className={`dash-card-interactive relative flex h-full min-h-[78px] flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/85 bg-white p-4 ${CARD_SHADOW_CLS}`}
                 >
                   <CardWatermark
                     variant="receipt"
-                    className="dash-watermark pointer-events-none absolute -bottom-3 -right-3 h-20 w-20 select-none text-slate-900 opacity-[0.04]"
+                    className="dash-watermark pointer-events-none absolute -right-4 -bottom-4 h-16 w-16 select-none text-slate-900 opacity-[0.04]"
                   />
                   <div className="relative z-10 flex items-center justify-between gap-2">
                     <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
@@ -519,9 +536,9 @@ export default function ServiceReportClient({
                     </span>
                     <span className="text-[11px] font-semibold text-slate-400">Volume</span>
                   </div>
-                  <div className="relative z-10 mt-3">
+                  <div className="relative z-10 mt-2.5">
                     <div className="text-xs font-semibold text-slate-500">Total Pesanan</div>
-                    <div className="mt-1 font-heading text-lg font-extrabold tracking-tight tabular-nums text-blue-600">
+                    <div className="mt-0.5 font-heading text-base font-extrabold tracking-tight tabular-nums text-blue-600">
                       {formatNumber(parsed.totalPesanan)} pesanan
                     </div>
                   </div>
@@ -530,11 +547,11 @@ export default function ServiceReportClient({
 
               <MotionCard index={3}>
                 <div
-                  className={`dash-card-interactive relative flex h-full flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/85 bg-white p-4.5 ${CARD_SHADOW_CLS}`}
+                  className={`dash-card-interactive relative flex h-full min-h-[78px] flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/85 bg-white p-4 ${CARD_SHADOW_CLS}`}
                 >
                   <CardWatermark
                     variant="layers"
-                    className="dash-watermark pointer-events-none absolute -bottom-3 -right-3 h-20 w-20 select-none text-slate-900 opacity-[0.04]"
+                    className="dash-watermark pointer-events-none absolute -right-4 -bottom-4 h-16 w-16 select-none text-slate-900 opacity-[0.04]"
                   />
                   <div className="relative z-10 flex items-center justify-between gap-2">
                     <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-50 text-brand">
@@ -542,9 +559,9 @@ export default function ServiceReportClient({
                     </span>
                     <span className="text-[11px] font-semibold text-slate-400">Katalog aktif</span>
                   </div>
-                  <div className="relative z-10 mt-3">
+                  <div className="relative z-10 mt-2.5">
                     <div className="text-xs font-semibold text-slate-500">Total Layanan</div>
-                    <div className="mt-1 font-heading text-lg font-extrabold tracking-tight tabular-nums text-slate-900">
+                    <div className="mt-0.5 font-heading text-base font-extrabold tracking-tight tabular-nums text-slate-900">
                       {formatNumber(parsed.totalLayanan)} layanan
                     </div>
                   </div>

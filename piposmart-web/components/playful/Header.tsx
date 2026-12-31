@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import FeatureIcon from "./FeatureIcon";
+import ThemeToggle from "@/components/ThemeToggle";
 import { getHeaderNav, LINKS, type HeaderDropdownItem, type HeaderNavItem } from "./siteData";
 import { subscribeLenisScroll } from "./SmoothScroll";
 
@@ -357,9 +358,12 @@ export default function Header() {
           </Link>
         </nav>
 
-        <Link className="btn-unduh" href="/dashboard/login" onClick={closeAllMenus}>
-          Login
-        </Link>
+        <div className="flex items-center gap-2">
+          <ThemeToggle variant="public" />
+          <Link className="btn-unduh" href="/dashboard/login" onClick={closeAllMenus}>
+            Login
+          </Link>
+        </div>
 
         <button
           type="button"

@@ -68,8 +68,8 @@ export const REPORT_CATALOG: ReportCatalogItem[] = [
   {
     slug: "piutang",
     group: "keuangan",
-    shortLabel: "Piutang",
-    title: "Laporan Piutang",
+    shortLabel: "Piutang Pelanggan",
+    title: "Laporan Piutang Pelanggan",
     tone: "amber",
     allowed: (u) => canAccess(u, "laporan", "read_debt"),
   },

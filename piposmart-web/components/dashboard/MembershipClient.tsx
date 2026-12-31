@@ -34,6 +34,7 @@ import {
   MotionSection,
 } from "@/components/dashboard/DashboardMotion";
 import { CardWatermark } from "@/components/dashboard/LaundryWatermark";
+import PaymentMethodLogo from "@/components/dashboard/PaymentMethodLogo";
 import SubscriptionQuickModal, {
   unwrapOrderResponse,
   unwrapWalletResponse,
@@ -761,7 +762,7 @@ export default function MembershipClient() {
                   >
                     <CardWatermark
                       variant={isActive ? "done" : isTrial ? "clock" : "alert"}
-                      className={`pointer-events-none absolute -bottom-4 -right-3 h-28 w-28 select-none opacity-[0.06] ${wmColorCls}`}
+                      className={`pointer-events-none absolute top-1/2 right-2 h-20 w-20 -translate-y-1/2 select-none opacity-[0.06] ${wmColorCls}`}
                     />
                     <span
                       className={`relative z-10 flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${iconBoxCls}`}
@@ -796,7 +797,7 @@ export default function MembershipClient() {
               >
                 <CardWatermark
                   variant="wallet"
-                  className="pointer-events-none absolute -bottom-4 -right-3 h-28 w-28 select-none text-slate-900 opacity-[0.045]"
+                  className="pointer-events-none absolute top-1/2 right-2 h-20 w-20 -translate-y-1/2 select-none text-slate-900 opacity-[0.045]"
                 />
                 <div className="relative z-10 flex min-w-0 items-center gap-3">
                   <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
@@ -936,7 +937,7 @@ export default function MembershipClient() {
                   >
                     <CardWatermark
                       variant="trophy"
-                      className="pointer-events-none absolute -bottom-3 -right-2 h-28 w-28 select-none text-white opacity-[0.15]"
+                      className="pointer-events-none absolute top-1/2 right-2 h-22 w-22 -translate-y-1/2 select-none text-white opacity-[0.15]"
                     />
                     {/* Garis tren dekoratif samar seperti _TrendLinePainter mobile */}
                     <svg
@@ -1089,7 +1090,7 @@ export default function MembershipClient() {
                         >
                           <CardWatermark
                             variant="calendar"
-                            className="pointer-events-none absolute -bottom-3 -right-2 h-16 w-16 select-none text-slate-900 opacity-[0.035]"
+                            className="pointer-events-none absolute top-1/2 right-2 h-15 w-15 -translate-y-1/2 select-none text-slate-900 opacity-[0.04]"
                           />
                           <div className="relative z-10 min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
@@ -1148,7 +1149,7 @@ export default function MembershipClient() {
                     >
                       <CardWatermark
                         variant="wallet"
-                        className="pointer-events-none absolute -bottom-3 -right-3 h-20 w-20 select-none text-slate-900 opacity-[0.04]"
+                        className="pointer-events-none absolute top-1/2 right-2 h-16 w-16 -translate-y-1/2 select-none text-slate-900 opacity-[0.045]"
                       />
                       <div className="relative z-10">
                         <div className="text-xs font-semibold text-slate-500">
@@ -1509,12 +1510,15 @@ export default function MembershipClient() {
                             key={`${acc.bank}-${acc.number}`}
                             className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 p-3"
                           >
-                            <div>
-                              <div className="font-extrabold text-slate-900">{acc.bank}</div>
-                              <div className="font-mono text-sm font-bold text-slate-800">
-                                {acc.number}
+                            <div className="flex items-center gap-3">
+                              <PaymentMethodLogo name={acc.bank} size="md" />
+                              <div>
+                                <div className="font-extrabold text-slate-900">{acc.bank}</div>
+                                <div className="font-mono text-sm font-bold text-slate-800">
+                                  {acc.number}
+                                </div>
+                                <div className="text-[11px] text-slate-500">a.n. {acc.name}</div>
                               </div>
-                              <div className="text-[11px] text-slate-500">a.n. {acc.name}</div>
                             </div>
                             <button
                               type="button"

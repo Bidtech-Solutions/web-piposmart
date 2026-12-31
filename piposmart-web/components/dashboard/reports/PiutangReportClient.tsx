@@ -6,6 +6,7 @@ import {
   CalendarDays,
   Clock,
   CreditCard,
+  PieChart,
   RefreshCw,
   RotateCcw,
   Search,
@@ -22,10 +23,13 @@ import {
 } from "@/components/dashboard/DashboardMotion";
 import { CardWatermark } from "@/components/dashboard/LaundryWatermark";
 import {
+  clampDateRangeMax2Years,
   dashFetch,
   formatDateID,
   formatNumber,
   formatRp,
+  getTodayYmd,
+  getTwoYearsAgoYmd,
   pickNumber,
   pickString,
   rangeFromPreset,
@@ -338,6 +342,12 @@ export default function PiutangReportClient({
           />
 
           <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-xl border border-slate-200/85 bg-white h-9 px-3 text-xs font-bold text-slate-700 ${CARD_SHADOW_CLS}`}
+            >
+              <CalendarDays className="h-3.5 w-3.5 text-brand" />
+              <span>{periodRangeLabel}</span>
+            </span>
             <div className="relative min-w-[200px] sm:w-64">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
               <input
@@ -345,14 +355,14 @@ export default function PiutangReportClient({
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder="Cari pelanggan / nomor nota..."
-                className="w-full rounded-xl border border-slate-200 bg-white py-1.5 pl-8 pr-3 text-xs font-medium text-slate-900 shadow-2xs outline-none focus:border-brand"
+                className="w-full rounded-xl border border-slate-200 bg-white h-9 pl-8 pr-3 text-xs font-medium text-slate-900 shadow-2xs outline-none focus:border-brand"
               />
             </div>
             {hasActiveFilter && (
               <button
                 type="button"
                 onClick={resetFilters}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-slate-200 bg-white h-9 px-2.5 text-xs font-semibold text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span>Reset</span>
@@ -362,23 +372,36 @@ export default function PiutangReportClient({
         </div>
 
         {preset === "custom" && (
-          <div className={`inline-flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2 text-xs ${CARD_SHADOW_CLS}`}>
+          <div className={`inline-flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-white min-h-9 px-3.5 py-1 text-xs ${CARD_SHADOW_CLS}`}>
             <span className="font-bold text-slate-600">Rentang Tanggal:</span>
             <input
               type="date"
               aria-label="Tanggal mulai"
+              min={getTwoYearsAgoYmd()}
+              max={getTodayYmd()}
               value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
+              onChange={(e) => {
+                const clamped = clampDateRangeMax2Years(e.target.value, endDate, "start");
+                setStartDate(clamped.startDate);
+                setEndDate(clamped.endDate);
+              }}
               className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-brand focus:bg-white"
             />
             <span className="font-semibold text-slate-400">s/d</span>
             <input
               type="date"
               aria-label="Tanggal selesai"
+              min={getTwoYearsAgoYmd()}
+              max={getTodayYmd()}
               value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
+              onChange={(e) => {
+                const clamped = clampDateRangeMax2Years(startDate, e.target.value, "end");
+                setStartDate(clamped.startDate);
+                setEndDate(clamped.endDate);
+              }}
               className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-brand focus:bg-white"
             />
+            <span className="text-[11px] font-medium text-slate-400">· Maks. 2 tahun</span>
           </div>
         )}
       </div>
@@ -393,13 +416,13 @@ export default function PiutangReportClient({
         <AnalyticsSkeleton cards={4} withChart={false} withTable />
       ) : (
         <>
-          {/* BLOK 1: HERO TOTAL SISA PIUTANG + KARTU PENDAMPING PROPORSIONAL */}
-          <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-            <MotionCard index={0} className="lg:col-span-5">
-              <div className="relative flex h-full flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br from-[#D91E3C] to-[#A3162D] p-5 text-white shadow-[0_12px_28px_-10px_rgba(201,28,57,0.45)]">
+          {/* BLOK 1: HERO TOTAL SISA PIUTANG (RAMPING lg:col-span-4, WATERMARK TENGAH KANAN) */}
+          <section className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
+            <MotionCard index={0} className="lg:col-span-4">
+              <div className="relative flex h-full flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br from-[#D91E3C] to-[#A3162D] p-4 text-white shadow-[0_10px_24px_-10px_rgba(201,28,57,0.42)]">
                 <CreditCard
-                  className="pointer-events-none absolute -bottom-5 -right-5 h-36 w-36 text-white/10"
-                  strokeWidth={1.6}
+                  className="pointer-events-none absolute top-[46%] right-4 h-16 w-16 -translate-y-1/2 text-white/14"
+                  strokeWidth={1.4}
                 />
                 <div className="relative z-10">
                   <div className="flex items-center justify-between gap-2">
@@ -409,20 +432,16 @@ export default function PiutangReportClient({
                       </span>
                       Total Sisa Piutang
                     </span>
-                    <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-extrabold text-white">
-                      {formatNumber(parsed.totalTransaksi)} Transaksi
+                    <span className="rounded-full bg-white/18 px-2.5 py-0.5 text-[10.5px] font-bold text-white">
+                      {formatNumber(parsed.totalTransaksi)} Nota
                     </span>
                   </div>
-                  <div className="mt-3 font-heading text-3xl font-extrabold tracking-tight tabular-nums text-white">
+                  <div className="mt-2.5 font-heading text-2xl font-extrabold tracking-tight tabular-nums text-white">
                     {formatRp(parsed.totalPiutang)}
-                  </div>
-                  <div className="mt-1 flex items-center gap-1.5 text-xs font-medium text-white/80">
-                    <CalendarDays className="h-3.5 w-3.5" />
-                    <span>{periodRangeLabel}</span>
                   </div>
                 </div>
 
-                <div className="relative z-10 mt-4 grid grid-cols-2 gap-3 border-t border-white/20 pt-3.5">
+                <div className="relative z-10 mt-3 grid grid-cols-2 gap-3 border-t border-white/20 pt-2.5">
                   <div className="flex items-center gap-2">
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/16">
                       <AlertTriangle className="h-3.5 w-3.5 text-white" />
@@ -449,12 +468,12 @@ export default function PiutangReportClient({
               </div>
             </MotionCard>
 
-            <div className="grid grid-cols-2 gap-3.5 lg:col-span-7">
+            <div className="grid grid-cols-2 gap-3.5 lg:col-span-8">
               <MotionCard index={1} className="col-span-2">
-                <div className={`dash-card-interactive relative flex h-full items-center justify-between gap-4 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4.5 ${CARD_SHADOW_CLS}`}>
+                <div className={`dash-card-interactive relative flex h-full min-h-[78px] items-center justify-between gap-4 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 ${CARD_SHADOW_CLS}`}>
                   <CardWatermark
                     variant="alert"
-                    className="dash-watermark pointer-events-none absolute -bottom-3 -right-3 h-22 w-22 select-none text-brand opacity-[0.055]"
+                    className="dash-watermark pointer-events-none absolute -right-4 -bottom-4 h-18 w-18 select-none text-brand opacity-[0.06]"
                   />
                   <div className="relative z-10 flex min-w-0 items-center gap-3.5">
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-brand">
@@ -477,10 +496,10 @@ export default function PiutangReportClient({
               </MotionCard>
 
               <MotionCard index={2}>
-                <div className={`dash-card-interactive relative flex h-full items-center gap-3.5 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4.5 ${CARD_SHADOW_CLS}`}>
+                <div className={`dash-card-interactive relative flex h-full min-h-[78px] items-center gap-3.5 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 ${CARD_SHADOW_CLS}`}>
                   <CardWatermark
                     variant="clock"
-                    className="dash-watermark pointer-events-none absolute -bottom-3 -right-3 h-20 w-20 select-none text-slate-900 opacity-[0.04]"
+                    className="dash-watermark pointer-events-none absolute -right-4 -bottom-4 h-16 w-16 select-none text-slate-900 opacity-[0.045]"
                   />
                   <span className="relative z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
                     <Clock className="h-4.5 w-4.5" strokeWidth={2.1} />
@@ -498,10 +517,10 @@ export default function PiutangReportClient({
               </MotionCard>
 
               <MotionCard index={3}>
-                <div className={`dash-card-interactive relative flex h-full items-center gap-3.5 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4.5 ${CARD_SHADOW_CLS}`}>
+                <div className={`dash-card-interactive relative flex h-full min-h-[78px] items-center gap-3.5 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 ${CARD_SHADOW_CLS}`}>
                   <CardWatermark
                     variant="users"
-                    className="dash-watermark pointer-events-none absolute -bottom-3 -right-3 h-20 w-20 select-none text-slate-900 opacity-[0.04]"
+                    className="dash-watermark pointer-events-none absolute -right-4 -bottom-4 h-16 w-16 select-none text-slate-900 opacity-[0.045]"
                   />
                   <span className="relative z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
                     <Users className="h-4.5 w-4.5" strokeWidth={2.1} />
@@ -519,6 +538,143 @@ export default function PiutangReportClient({
               </MotionCard>
             </div>
           </section>
+
+          {/* BLOK 1.5: GRAFIK RINCIAN PIUTANG (SELARAS piutang_rincian_card.dart MOBILE) */}
+          {(() => {
+            const total = parsed.totalPiutang;
+            const pctTempo = total > 0 ? Math.round((parsed.totalJatuhTempo / total) * 100) : 0;
+            const pctBelum = total > 0 ? 100 - pctTempo : 0;
+            const circ = 2 * Math.PI * 38;
+            const offTempo = circ * (1 - pctTempo / 100);
+            const offBelum = circ * (1 - pctBelum / 100);
+
+            return (
+              <MotionSection delay={0.07}>
+                <section className={`rounded-2xl border border-slate-200/80 bg-white p-5 ${CARD_SHADOW_CLS}`}>
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-brand">
+                        <PieChart className="h-4.5 w-4.5" strokeWidth={2.1} />
+                      </span>
+                      <div>
+                        <h2 className="font-heading text-sm font-extrabold text-slate-900">
+                          Grafik Rincian Piutang
+                        </h2>
+                        <p className="text-[11px] font-medium text-slate-500">
+                          Proporsi nilai piutang jatuh tempo vs belum jatuh tempo
+                        </p>
+                      </div>
+                    </div>
+                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-slate-600">
+                      Total {formatNumber(parsed.totalTransaksi)} nota
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 items-center gap-4 md:grid-cols-12">
+                    {/* 2 Progress Ring Gauges (Mobile PiutangRingPainter style) */}
+                    <div className="grid grid-cols-2 gap-3.5 md:col-span-6">
+                      <div className="flex flex-col items-center rounded-2xl border border-slate-200/80 bg-slate-50/55 p-4 text-center">
+                        <div className="relative h-24 w-24">
+                          <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
+                            <circle cx="50" cy="50" r="38" fill="none" stroke="currentColor" strokeWidth="9" className="text-slate-200" />
+                            <circle
+                              cx="50"
+                              cy="50"
+                              r="38"
+                              fill="none"
+                              stroke="#E51418"
+                              strokeWidth="9"
+                              strokeLinecap="round"
+                              strokeDasharray={circ}
+                              strokeDashoffset={offTempo}
+                              className="transition-all duration-500"
+                            />
+                          </svg>
+                          <span className="absolute inset-0 flex items-center justify-center font-heading text-lg font-extrabold tabular-nums text-slate-900">
+                            {pctTempo}%
+                          </span>
+                        </div>
+                        <div className="mt-2 font-heading text-xs font-extrabold text-slate-900">
+                          Jatuh Tempo
+                        </div>
+                        <div className="text-[11px] font-semibold text-slate-500">
+                          {formatNumber(parsed.countJatuhTempo)} nota
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col items-center rounded-2xl border border-slate-200/80 bg-slate-50/55 p-4 text-center">
+                        <div className="relative h-24 w-24">
+                          <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
+                            <circle cx="50" cy="50" r="38" fill="none" stroke="currentColor" strokeWidth="9" className="text-slate-200" />
+                            <circle
+                              cx="50"
+                              cy="50"
+                              r="38"
+                              fill="none"
+                              stroke="#FF8A1F"
+                              strokeWidth="9"
+                              strokeLinecap="round"
+                              strokeDasharray={circ}
+                              strokeDashoffset={offBelum}
+                              className="transition-all duration-500"
+                            />
+                          </svg>
+                          <span className="absolute inset-0 flex items-center justify-center font-heading text-lg font-extrabold tabular-nums text-slate-900">
+                            {pctBelum}%
+                          </span>
+                        </div>
+                        <div className="mt-2 font-heading text-xs font-extrabold text-slate-900">
+                          Belum Jatuh Tempo
+                        </div>
+                        <div className="text-[11px] font-semibold text-slate-500">
+                          {formatNumber(parsed.countBelumJatuhTempo)} nota
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Bar Perbandingan Nominal */}
+                    <div className="space-y-3.5 text-xs md:col-span-6">
+                      <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-2 font-bold text-slate-700">
+                            <span className="h-2.5 w-2.5 rounded-full bg-brand" />
+                            Jatuh Tempo
+                          </span>
+                          <span className="font-heading text-sm font-extrabold tabular-nums text-brand">
+                            {formatRp(parsed.totalJatuhTempo)}
+                          </span>
+                        </div>
+                        <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200/80">
+                          <div
+                            className="h-full rounded-full bg-brand transition-all duration-500"
+                            style={{ width: `${Math.max(pctTempo > 0 ? 4 : 0, pctTempo)}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-2 font-bold text-slate-700">
+                            <span className="h-2.5 w-2.5 rounded-full bg-[#FF8A1F]" />
+                            Belum Jatuh Tempo
+                          </span>
+                          <span className="font-heading text-sm font-extrabold tabular-nums text-[#D97706]">
+                            {formatRp(parsed.totalBelumJatuhTempo)}
+                          </span>
+                        </div>
+                        <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200/80">
+                          <div
+                            className="h-full rounded-full bg-[#FF8A1F] transition-all duration-500"
+                            style={{ width: `${Math.max(pctBelum > 0 ? 4 : 0, pctBelum)}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+              </MotionSection>
+            );
+          })()}
 
           {/* BLOK 2: TAB JATUH TEMPO / BELUM JATUH TEMPO + DAFTAR PIUTANG PELANGGAN */}
           <MotionSection delay={0.1} className="space-y-4">
@@ -555,9 +711,9 @@ export default function PiutangReportClient({
                         <th className="px-3.5 py-3 font-bold">Status</th>
                         <th className="px-3.5 py-3 font-bold">Masuk</th>
                         <th className="px-3.5 py-3 font-bold">Estimasi</th>
-                        <th className="px-3.5 py-3 text-right font-bold">Total Nota</th>
-                        <th className="px-3.5 py-3 text-right font-bold">Sudah Bayar</th>
-                        <th className="px-3.5 py-3 text-right font-bold">Sisa Piutang</th>
+                        <th className="px-3.5 py-3 font-bold">Total Nota</th>
+                        <th className="px-3.5 py-3 font-bold">Sudah Bayar</th>
+                        <th className="px-3.5 py-3 font-bold">Sisa Piutang</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 tabular-nums">
@@ -589,13 +745,13 @@ export default function PiutangReportClient({
                           <td className="whitespace-nowrap px-3.5 py-3 font-semibold text-slate-700">
                             {item.tanggalEstimasi ? formatDateID(item.tanggalEstimasi) : "—"}
                           </td>
-                          <td className="whitespace-nowrap px-3.5 py-3 text-right font-semibold text-slate-600">
+                          <td className="whitespace-nowrap px-3.5 py-3 font-semibold text-slate-600">
                             {formatRp(item.totalNota)}
                           </td>
-                          <td className="whitespace-nowrap px-3.5 py-3 text-right font-semibold text-emerald-600">
+                          <td className="whitespace-nowrap px-3.5 py-3 font-semibold text-emerald-600">
                             {formatRp(item.sudahBayar)}
                           </td>
-                          <td className="whitespace-nowrap px-3.5 py-3 text-right font-extrabold text-brand">
+                          <td className="whitespace-nowrap px-3.5 py-3 font-extrabold text-brand">
                             {formatRp(item.sisaPiutang)}
                           </td>
                         </tr>

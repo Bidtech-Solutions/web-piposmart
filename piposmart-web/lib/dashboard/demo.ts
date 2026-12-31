@@ -199,6 +199,52 @@ function demoSessionsFor(preset: DemoPreset): SessionDevice[] {
 
 const revokedDemoSessions = new Map<DemoPreset, Set<string>>();
 
+type DemoRoleRecord = {
+  id: string;
+  nama: string;
+  permission: Record<string, string[]>;
+};
+
+const demoRolesStore: DemoRoleRecord[] = [
+  {
+    id: "RL-ADMIN",
+    nama: "ADMIN OUTLET",
+    permission: {
+      transaksi: ["read", "create", "update", "update_status"],
+      pelanggan: ["read", "create", "update"],
+      pengeluaran: ["read", "create"],
+      laporan: ["read_omset", "read_pengeluaran", "read_pendapatan", "read_customer"],
+      absensi: ["read"],
+      payroll: [],
+      inventory: ["read", "update"],
+      membership: ["read"],
+    },
+  },
+  {
+    id: "RL-KASIR",
+    nama: "KASIR",
+    permission: {
+      transaksi: ["read", "create", "update_status"],
+      pelanggan: ["read", "create"],
+      absensi: [],
+      payroll: [],
+      inventory: [],
+      membership: [],
+    },
+  },
+  {
+    id: "RL-INVESTOR",
+    nama: "INVESTOR (BACA LAPORAN)",
+    permission: {
+      laporan: ["read_omset", "read_analisa_omset", "read_profit_loss", "read_keuntungan"],
+      absensi: [],
+      payroll: [],
+      inventory: [],
+      membership: [],
+    },
+  },
+];
+
 function getDemoOrders(isBranch2: boolean) {
   const prefix = isBranch2 ? "TRX/MGD/2612" : "TRX/KMG/2612";
   const mult = isBranch2 ? 0.8 : 1;
@@ -292,6 +338,7 @@ export function handleDemoApiRequest(params: {
   method: string;
   relPath: string;
   searchParams: URLSearchParams;
+  body?: Record<string, unknown>;
 }): { status: number; body: Record<string, unknown> } {
   const parsed = parseDemoToken(params.token);
   if (!parsed) {
@@ -430,6 +477,16 @@ export function handleDemoApiRequest(params: {
   }
 
   if (path === "finance/dashboard/chart") {
+    const from = params.searchParams.get("start_date");
+    if (from && from === params.searchParams.get("end_date")) {
+      const day = {
+        date: from,
+        omset: Math.round(2_380_000 * mult),
+        income: Math.round(2_150_000 * mult),
+        expense: Math.round(470_000 * mult),
+      };
+      return { status: 200, body: { status: true, message: "Berhasil (Demo)", data: [day] } };
+    }
     const baseOmset = [1820, 2140, 2480, 1960, 2910, 3420, 3120, 2290, 2740, 3190];
     const baseIncome = [1640, 1980, 2290, 1810, 2650, 3110, 2890, 2120, 2510, 2920];
     const baseExpense = [640, 720, 690, 980, 810, 860, 740, 780, 710, 830];
@@ -1039,45 +1096,34 @@ export function handleDemoApiRequest(params: {
   }
 
   if (path === "finance/report-income/detail") {
-    const metodeParam = (params.searchParams.get("metode") ?? "QRIS").trim();
-    const startParam = params.searchParams.get("start_date") ?? ymdDaysAgo(0);
+    const metode = (params.searchParams.get("metode_nama") ?? "QRIS").trim();
+    const day = params.searchParams.get("start_date") ?? ymdDaysAgo(0);
     const prefix = isBranch2 ? "TRX/MGD/2612" : "TRX/KMG/2612";
+    const isTopUp = metode === "Top Up Deposit" || params.searchParams.get("sumber") === "deposit";
     const rows = [
-      {
-        id: "inc-det-1",
-        invoice: `${prefix}18`,
-        pelanggan_nama: isBranch2 ? "Nadia Kusuma" : "Siti Rahmawati",
-        nominal: Math.round(145_000 * mult),
-        sumber: metodeParam.toLowerCase().includes("deposit") ? "Top Up Deposit" : "Pelunasan Nota",
-        tanggal: `${startParam}T10:25:00+07:00`,
-      },
-      {
-        id: "inc-det-2",
-        invoice: `${prefix}21`,
-        pelanggan_nama: isBranch2 ? "Hendra Gunawan" : "Andi Pratama",
-        nominal: Math.round(98_000 * mult),
-        sumber: metodeParam.toLowerCase().includes("deposit") ? "Top Up Deposit" : "Bayar Langsung",
-        tanggal: `${startParam}T13:40:00+07:00`,
-      },
-      {
-        id: "inc-det-3",
-        invoice: `${prefix}24`,
-        pelanggan_nama: isBranch2 ? "Dewi Sartika" : "Kartika Dewi",
-        nominal: Math.round(210_000 * mult),
-        sumber: metodeParam.toLowerCase().includes("deposit") ? "Pemakaian Deposit" : "DP Transaksi",
-        tanggal: `${startParam}T16:15:00+07:00`,
-      },
-    ];
+      ["Siti Rahmawati", "P", "Lunas", 145_000, 145_000, "10:25"],
+      ["Andi Pratama", "L", "DP", 50_000, 98_000, "13:40"],
+      ["Kartika Dewi", "P", "Pelunasan", 110_000, 210_000, "16:15"],
+    ].map(([nama, gender, type, bayar, total, jam], i) => ({
+      id: `inc-det-${i + 1}`,
+      source_type: isTopUp ? "DEPOSIT_TOP_UP" : "ORDER_PAYMENT",
+      transaction_id: isTopUp ? "" : `${prefix}${18 + i * 3}`,
+      tanggal_pembayaran: `${day}T${jam}:00+07:00`,
+      nominal_bayar: Math.round(Number(bayar) * mult),
+      total_akhir: Math.round(Number(total) * mult),
+      pelanggan_nama: nama,
+      pelanggan_gender: gender,
+      metode_nama: metode,
+      payment_type: isTopUp ? "Top Up Deposit" : type,
+      deposit_type: isTopUp ? "RUPIAH" : "",
+      balance_after: isTopUp ? Math.round(Number(total) * mult) : 0,
+    }));
+    const total_nominal = rows.reduce((sum, row) => sum + row.nominal_bayar, 0);
     return {
       status: 200,
       body: {
         status: true,
-        data: {
-          data: rows,
-          total: rows.length,
-          page: 1,
-          limit: 100,
-        },
+        data: { data: rows, total: rows.length, header: { total_transaksi: rows.length, total_nominal }, page: 1, limit: 20 },
       },
     };
   }
@@ -1085,7 +1131,7 @@ export function handleDemoApiRequest(params: {
   if (path === "finance/report-income") {
     const startParam = params.searchParams.get("start_date") ?? "";
     const endParam = params.searchParams.get("end_date") ?? "";
-    const metodeParam = (params.searchParams.get("metode") ?? "").trim().toLowerCase();
+    const metodeParam = (params.searchParams.get("metode_pembayaran_id") ?? "").trim().toLowerCase();
 
     const rawDays = [
       { offset: 0, qris: 1_240_000, tunai: 960_000, transfer: 420_000, topup: 300_000, depUse: 185_000 },
@@ -1503,7 +1549,7 @@ export function handleDemoApiRequest(params: {
             { nama: "QRIS", nominal: Math.round(10_420_000 * m), jumlah_transaksi: Math.max(1, Math.round(142 * m)) },
             { nama: "Tunai (Cash)", nominal: Math.round(8_930_000 * m), jumlah_transaksi: Math.max(1, Math.round(119 * m)) },
             { nama: "Transfer Bank", nominal: Math.round(3_450_000 * m), jumlah_transaksi: Math.max(1, Math.round(39 * m)) },
-            { nama: "Top Up Deposit", nominal: topUpDeposit, jumlah_transaksi: Math.max(1, Math.round(17 * m)) },
+            { nama: "Top Up Deposit", sumber: "deposit", nominal: topUpDeposit, jumlah_transaksi: Math.max(1, Math.round(17 * m)) },
           ],
           detail_pengeluaran: detailPengeluaran,
           kategori_pengeluaran: detailPengeluaran,
@@ -1530,16 +1576,20 @@ export function handleDemoApiRequest(params: {
   }
 
   if (path === "finance/report-profit-loss/detail-expense") {
+    const day = params.searchParams.get("end_date") ?? ymdDaysAgo(0);
+    const rows = [
+      { id: "exp-det-1", judul: "Pembayaran rutin", total: Math.round(420_000 * mult), jam: "09:15" },
+      { id: "exp-det-2", judul: "Pembelian tambahan", total: Math.round(155_000 * mult), jam: "14:30" },
+    ].map(({ jam, ...row }) => ({ ...row, tanggal: `${day}T${jam}:00+07:00`, user_update_nama: "Budi Santoso" }));
+    const total_nominal = rows.reduce((sum, row) => sum + row.total, 0);
     return {
       status: 200,
       body: {
         status: true,
-        data: [
-          { kategori: "SDM & Gaji", total_biaya: Math.round(4_800_000 * mult) },
-          { kategori: "Chemical & Parfum", total_biaya: Math.round(2_150_000 * mult) },
-          { kategori: "Utilitas", total_biaya: Math.round(1_790_000 * mult) },
-          { kategori: "Perawatan", total_biaya: Math.round(600_000 * mult) },
-        ],
+        data: {
+          akumulasi_harian: [],
+          detail_pengeluaran: { data: rows, total: rows.length, header: { total_transaksi: rows.length, total_nominal } },
+        },
       },
     };
   }
@@ -1930,9 +1980,14 @@ export function handleDemoApiRequest(params: {
         data: [
           { id: "cust-1", kode: "PLG-001", nama: "Kartika Dewi", no_hp: "0813-4421-9001", alamat: "Kemang Timur No. 12", jenis_kelamin: "Perempuan", status: 1, created_at: isoDaysAgo(90) },
           { id: "cust-2", kode: "PLG-002", nama: "Siti Rahmawati", no_hp: "0812-3310-8821", alamat: "Jl. Bangka Raya No. 7", jenis_kelamin: "Perempuan", status: 1, created_at: isoDaysAgo(75) },
-          { id: "cust-3", kode: "PLG-003", nama: "Andi Pratama", no_hp: "0812-5567-2233", alamat: "Apartemen Kemang Village Tower A", jenis_kelamin: "Laki-laki", status: 1, created_at: isoDaysAgo(42) },
-          { id: "cust-4", kode: "PLG-004", nama: "Rizky Hidayat", no_hp: "0878-2211-8899", alamat: "Jl. Ampera Raya No. 31", jenis_kelamin: "Laki-laki", status: 1, created_at: isoDaysAgo(21) },
-          { id: "cust-5", kode: "PLG-005", nama: "Maya Putri", no_hp: "0819-4433-2211", alamat: "Pejaten Barat No. 19", jenis_kelamin: "Perempuan", status: 1, created_at: isoDaysAgo(10) },
+          { id: "cust-3", kode: "PLG-003", nama: "Arief Wicaksono", no_hp: "0857-9912-4410", alamat: "Jl. Kemang Raya No. 5", jenis_kelamin: "Laki-laki", status: 1, created_at: isoDaysAgo(60) },
+          { id: "cust-4", kode: "PLG-004", nama: "Dimas Saputra", no_hp: "0811-7723-1120", alamat: "Jl. Ampera Raya No. 18", jenis_kelamin: "Laki-laki", status: 1, created_at: isoDaysAgo(55) },
+          { id: "cust-5", kode: "PLG-005", nama: "Andi Pratama", no_hp: "0812-5567-2233", alamat: "Apartemen Kemang Village Tower A", jenis_kelamin: "Laki-laki", status: 1, created_at: isoDaysAgo(42) },
+          { id: "cust-6", kode: "PLG-006", nama: "Maya Putri", no_hp: "0819-4433-2211", alamat: "Pejaten Barat No. 19", jenis_kelamin: "Perempuan", status: 1, created_at: isoDaysAgo(10) },
+          { id: "cust-7", kode: "PLG-007", nama: "Dian Sastro", no_hp: "0812-9090-1122", alamat: "Jl. Benda No. 3", jenis_kelamin: "Perempuan", status: 1, created_at: isoDaysAgo(80) },
+          { id: "cust-8", kode: "PLG-008", nama: "Rama Wijaya", no_hp: "0813-8181-4455", alamat: "Jl. Cilandak Tengah No. 9", jenis_kelamin: "Laki-laki", status: 1, created_at: isoDaysAgo(70) },
+          { id: "cust-9", kode: "PLG-009", nama: "Novianti Putri", no_hp: "0856-7171-6677", alamat: "Jl. Pejaten Raya No. 22", jenis_kelamin: "Perempuan", status: 1, created_at: isoDaysAgo(1) },
+          { id: "cust-10", kode: "PLG-010", nama: "Rizky Hidayat", no_hp: "0878-2211-8899", alamat: "Jl. Ampera Raya No. 31", jenis_kelamin: "Laki-laki", status: 1, created_at: isoDaysAgo(21) },
         ],
       },
     };
@@ -2074,17 +2129,81 @@ export function handleDemoApiRequest(params: {
     };
   }
 
+  if (path === "payment-methods") {
+    return {
+      status: 200,
+      body: {
+        status: true,
+        data: [
+          { Nama: "Transfer Bank", NamaBank: "Mandiri" },
+          { Nama: "Tunai" },
+          { Nama: "QRIS" },
+        ],
+      },
+    };
+  }
+
+  if (path === "inventory/items/archived") {
+    return {
+      status: 200,
+      body: {
+        status: true,
+        data: [{ id: "inv-9", name: "Pewangi Vanilla (lama)", category_name: "Parfum", stock: 2, unit: "Liter", minimum_stock: 0 }],
+      },
+    };
+  }
+
+  if (path === "inventory/analytics") {
+    return {
+      status: 200,
+      body: {
+        status: true,
+        data: {
+          summary: { total: 24, incoming: 7, outgoing: 15, adjustments: 2, purchase_total: 1_850_000 },
+          inventory_value: 3_420_000,
+          top_items: [
+            { item_id: "inv-1", item_name: "Deterjen Liquid Low Foam", category_name: "Chemical", unit: "Liter", outgoing_count: 8, outgoing_quantity: 26 },
+            { item_id: "inv-3", item_name: "Plastik Packing 40x60", category_name: "Kemasan", unit: "Pcs", outgoing_count: 5, outgoing_quantity: 180 },
+          ],
+          category_units: [
+            { category_name: "Chemical", unit: "Liter", activity_count: 12, incoming_quantity: 40, outgoing_quantity: 26 },
+            { category_name: "Kemasan", unit: "Pcs", activity_count: 7, incoming_quantity: 300, outgoing_quantity: 180 },
+          ],
+        },
+      },
+    };
+  }
+
+  if (path === "inventory/stock-adjustments") {
+    return {
+      status: 200,
+      body: {
+        status: true,
+        data: [
+          { reference: "OPN-2612-001", default_reason: "Stok opname bulanan", inspected_count: 5, adjusted_count: 1, actor_name: "Budi Santoso", created_at: isoDaysAgo(3), items: [{ item_id: "inv-5", item_name: "Stain Remover Kerah & Noda", item_unit: "Botol", stock_before: 7, stock_after: 6 }] },
+        ],
+      },
+    };
+  }
+
+  if (path === "inventory/units") {
+    return {
+      status: 200,
+      body: { status: true, data: [{ id: "iu-1", name: "Liter" }, { id: "iu-2", name: "Pcs" }, { id: "iu-3", name: "Botol" }] },
+    };
+  }
+
   if (path === "inventory/items") {
     return {
       status: 200,
       body: {
         status: true,
         data: [
-          { id: "inv-1", name: "Deterjen Liquid Low Foam", category_name: "Chemical", stock: 42, unit: "Liter", minimum_stock: 15, supplier: "PT Bersih Jaya", pic_name: "Rina Lestari" },
-          { id: "inv-2", name: "Pelembut & Pewangi Sakura", category_name: "Parfum", stock: 18, unit: "Liter", minimum_stock: 10, supplier: "CV Aroma Mandiri", pic_name: "Rina Lestari" },
-          { id: "inv-3", name: "Plastik Packing 40x60", category_name: "Kemasan", stock: 240, unit: "Pcs", minimum_stock: 100, supplier: "Toko Plastik Jaya", pic_name: "Ahmad Fauzi" },
-          { id: "inv-4", name: "Hanger Kawat Premium", category_name: "Perlengkapan", stock: 85, unit: "Pcs", minimum_stock: 50, supplier: "Toko Plastik Jaya", pic_name: "Ahmad Fauzi" },
-          { id: "inv-5", name: "Stain Remover Kerah & Noda", category_name: "Chemical", stock: 4, unit: "Botol", minimum_stock: 5, supplier: "PT Bersih Jaya", pic_name: "Dedi Kurniawan" },
+          { id: "inv-1", name: "Deterjen Liquid Low Foam", category_name: "Chemical", stock: 42, unit: "Liter", minimum_stock: 15, supplier: "PT Bersih Jaya", updated_at: new Date().toISOString(), pic_name: "Rina Lestari" },
+          { id: "inv-2", name: "Pelembut & Pewangi Sakura", category_name: "Parfum", stock: 18, unit: "Liter", minimum_stock: 10, supplier: "CV Aroma Mandiri", updated_at: new Date().toISOString(), pic_name: "Rina Lestari" },
+          { id: "inv-3", name: "Plastik Packing 40x60", category_name: "Kemasan", stock: 240, unit: "Pcs", minimum_stock: 100, supplier: "Toko Plastik Jaya", updated_at: new Date().toISOString(), pic_name: "Ahmad Fauzi" },
+          { id: "inv-4", name: "Hanger Kawat Premium", category_name: "Perlengkapan", stock: 85, unit: "Pcs", minimum_stock: 50, supplier: "Toko Plastik Jaya", updated_at: new Date().toISOString(), pic_name: "Ahmad Fauzi" },
+          { id: "inv-5", name: "Stain Remover Kerah & Noda", category_name: "Chemical", stock: 4, unit: "Botol", minimum_stock: 5, supplier: "PT Bersih Jaya", updated_at: new Date().toISOString(), pic_name: "Dedi Kurniawan" },
         ],
       },
     };
@@ -2134,17 +2253,72 @@ export function handleDemoApiRequest(params: {
   }
 
   if (path === "roles") {
+    if (method === "POST") {
+      if (parsed.preset !== "owner") {
+        return { status: 403, body: { status: false, message: "Hanya Owner yang dapat membuat role." } };
+      }
+      const nama = typeof params.body?.nama === "string" ? params.body.nama.trim().toUpperCase() : "";
+      const permission =
+        params.body?.permission && typeof params.body.permission === "object"
+          ? (params.body.permission as Record<string, string[]>)
+          : {};
+      if (!nama) {
+        return { status: 400, body: { status: false, message: "Nama role wajib diisi." } };
+      }
+      const created: DemoRoleRecord = {
+        id: `RL-${Date.now().toString(36).toUpperCase()}`,
+        nama,
+        permission,
+      };
+      demoRolesStore.push(created);
+      return {
+        status: 201,
+        body: { status: true, message: "Role berhasil dibuat (Demo)", data: created },
+      };
+    }
     return {
       status: 200,
       body: {
         status: true,
-        data: [
-          { id: "RL-ADMIN", nama: "Admin Outlet", permission: { transaksi: ["read", "create", "update"], pelanggan: ["read", "create", "update"], laporan: ["read_omset", "read_pengeluaran", "read_pendapatan", "read_customer"] } },
-          { id: "RL-KASIR", nama: "Kasir", permission: { transaksi: ["read", "create"], pelanggan: ["read", "create"] } },
-          { id: "RL-INVESTOR", nama: "Investor (Baca Laporan)", permission: { laporan: ["read_omset", "read_profit_loss", "read_keuntungan"] } },
-        ],
+        data: demoRolesStore,
       },
     };
+  }
+
+  if (path.startsWith("roles/")) {
+    const roleId = decodeURIComponent(path.slice("roles/".length));
+    const idx = demoRolesStore.findIndex((r) => r.id === roleId);
+    if (method === "PUT") {
+      if (parsed.preset !== "owner") {
+        return { status: 403, body: { status: false, message: "Hanya Owner yang dapat mengubah role." } };
+      }
+      if (idx === -1) {
+        return { status: 404, body: { status: false, message: "Role tidak ditemukan." } };
+      }
+      const nama = typeof params.body?.nama === "string" ? params.body.nama.trim().toUpperCase() : demoRolesStore[idx].nama;
+      const permission =
+        params.body?.permission && typeof params.body.permission === "object"
+          ? (params.body.permission as Record<string, string[]>)
+          : demoRolesStore[idx].permission;
+      demoRolesStore[idx] = { ...demoRolesStore[idx], nama, permission };
+      return {
+        status: 200,
+        body: { status: true, message: "Role berhasil diperbarui (Demo)", data: demoRolesStore[idx] },
+      };
+    }
+    if (method === "DELETE") {
+      if (parsed.preset !== "owner") {
+        return { status: 403, body: { status: false, message: "Hanya Owner yang dapat menghapus role." } };
+      }
+      if (idx === -1) {
+        return { status: 404, body: { status: false, message: "Role tidak ditemukan." } };
+      }
+      demoRolesStore.splice(idx, 1);
+      return {
+        status: 200,
+        body: { status: true, message: "Role berhasil dihapus (Demo)" },
+      };
+    }
   }
 
   // --- Berlangganan / Membership & Saldo (Demo Mode) ---

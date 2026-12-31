@@ -24,13 +24,17 @@ import {
   SlidingSegmentedControl,
 } from "@/components/dashboard/DashboardMotion";
 import { CardWatermark } from "@/components/dashboard/LaundryWatermark";
+import PaymentMethodLogo from "@/components/dashboard/PaymentMethodLogo";
 import {
+  clampDateRangeMax2Years,
   dashFetch,
   extractList,
   formatDateID,
   formatDateTimeID,
   formatNumber,
   formatRp,
+  getTodayYmd,
+  getTwoYearsAgoYmd,
   pickNumber,
   pickString,
   rangeFromPreset,
@@ -308,69 +312,6 @@ export default function DepositReportClient({
         </div>
       </div>
 
-      {/* Bar Filter Simpel */}
-      <div className="space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <SlidingSegmentedControl
-            layoutId="deposit-period-pill"
-            variant="brand"
-            options={PERIOD_PRESETS}
-            value={preset === "7d" || preset === "30d" ? "week" : preset}
-            onChange={(next) => {
-              if (next === "custom") {
-                setPreset("custom");
-              } else {
-                const r = rangeFromPreset(next);
-                setPreset(next);
-                setStartDate(r.startDate);
-                setEndDate(r.endDate);
-              }
-            }}
-          />
-
-          <div className="flex flex-wrap items-center gap-2">
-            <SlidingSegmentedControl
-              layoutId="deposit-type-pill"
-              variant="white"
-              options={TYPE_TABS}
-              value={typeFilter as "" | "RUPIAH" | "KG"}
-              onChange={setTypeFilter}
-            />
-            {hasActiveFilter && (
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>Reset</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {preset === "custom" && (
-          <div className={`inline-flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2 text-xs ${CARD_SHADOW_CLS}`}>
-            <span className="font-bold text-slate-600">Rentang Tanggal:</span>
-            <input
-              type="date"
-              aria-label="Tanggal mulai"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-brand focus:bg-white"
-            />
-            <span className="font-semibold text-slate-400">s/d</span>
-            <input
-              type="date"
-              aria-label="Tanggal selesai"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-brand focus:bg-white"
-            />
-          </div>
-        )}
-      </div>
-
       {error && (
         <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800">
           {error}
@@ -381,36 +322,32 @@ export default function DepositReportClient({
         <AnalyticsSkeleton cards={4} withChart={false} withTable />
       ) : (
         <>
-          {/* BLOK 1: HERO SALDO DEPOSIT AKTIF + KARTU PENDAMPING PROPORSIONAL */}
+          {/* BLOK 1: HERO SALDO DEPOSIT AKTIF (RAMPING lg:col-span-4) + KARTU PENDAMPING PROPORSIONAL */}
           <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-            <MotionCard index={0} className="lg:col-span-5">
-              <div className="relative flex h-full flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br from-[#D91E3C] to-[#A3162D] p-5 text-white shadow-[0_12px_28px_-10px_rgba(201,28,57,0.45)]">
+            <MotionCard index={0} className="lg:col-span-4">
+              <div className="relative flex h-full flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br from-[#D91E3C] to-[#A3162D] p-4 text-white shadow-[0_12px_28px_-10px_rgba(201,28,57,0.45)]">
                 <Banknote
-                  className="pointer-events-none absolute -bottom-5 -right-5 h-36 w-36 text-white/10"
+                  className="pointer-events-none absolute top-[46%] right-4 h-16 w-16 -translate-y-1/2 text-white/12"
                   strokeWidth={1.6}
                 />
                 <div className="relative z-10">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-2 text-xs font-bold text-white">
                       <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/18">
                         <Banknote className="h-3.5 w-3.5 text-white" />
                       </span>
                       Total Deposit Nominal
                     </span>
-                    <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-extrabold text-white">
+                    <span className="rounded-full bg-white/18 px-2.5 py-0.5 text-[10.5px] font-bold text-white">
                       Saldo Aktif
                     </span>
                   </div>
-                  <div className="mt-3 font-heading text-3xl font-extrabold tracking-tight tabular-nums text-white">
+                  <div className="mt-2.5 font-heading text-2xl font-extrabold tracking-tight tabular-nums text-white">
                     {formatRp(parsed.currentRupiah)}
-                  </div>
-                  <div className="mt-1 flex items-center gap-1.5 text-xs font-medium text-white/80">
-                    <CalendarDays className="h-3.5 w-3.5" />
-                    <span>Aktivitas: {periodRangeLabel}</span>
                   </div>
                 </div>
 
-                <div className="relative z-10 mt-4 grid grid-cols-2 gap-3 border-t border-white/20 pt-3.5">
+                <div className="relative z-10 mt-3 grid grid-cols-2 gap-3 border-t border-white/20 pt-2.5">
                   <div className="flex items-center gap-2">
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/16">
                       <Scale className="h-3.5 w-3.5 text-white" />
@@ -437,12 +374,12 @@ export default function DepositReportClient({
               </div>
             </MotionCard>
 
-            <div className="grid grid-cols-2 gap-3.5 lg:col-span-7">
+            <div className="grid grid-cols-2 gap-3.5 lg:col-span-8">
               <MotionCard index={1} className="col-span-2">
-                <div className={`dash-card-interactive relative flex h-full items-center justify-between gap-4 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4.5 ${CARD_SHADOW_CLS}`}>
+                <div className={`dash-card-interactive relative flex h-full min-h-[78px] items-center justify-between gap-4 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 ${CARD_SHADOW_CLS}`}>
                   <CardWatermark
                     variant="wallet"
-                    className="dash-watermark pointer-events-none absolute -bottom-3 -right-3 h-22 w-22 select-none text-slate-900 opacity-[0.04]"
+                    className="dash-watermark pointer-events-none absolute -right-4 -bottom-4 h-18 w-18 select-none text-slate-900 opacity-[0.04]"
                   />
                   <div className="relative z-10 flex min-w-0 items-center gap-3.5">
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
@@ -467,10 +404,10 @@ export default function DepositReportClient({
               </MotionCard>
 
               <MotionCard index={2}>
-                <div className={`dash-card-interactive relative flex h-full items-center gap-3.5 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4.5 ${CARD_SHADOW_CLS}`}>
+                <div className={`dash-card-interactive relative flex h-full min-h-[78px] items-center gap-3.5 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 ${CARD_SHADOW_CLS}`}>
                   <CardWatermark
                     variant="sales"
-                    className="dash-watermark pointer-events-none absolute -bottom-3 -right-3 h-20 w-20 select-none text-slate-900 opacity-[0.04]"
+                    className="dash-watermark pointer-events-none absolute -right-4 -bottom-4 h-16 w-16 select-none text-slate-900 opacity-[0.04]"
                   />
                   <span className="relative z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
                     <ArrowUpRight className="h-4.5 w-4.5" strokeWidth={2.2} />
@@ -488,10 +425,10 @@ export default function DepositReportClient({
               </MotionCard>
 
               <MotionCard index={3}>
-                <div className={`dash-card-interactive relative flex h-full items-center gap-3.5 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4.5 ${CARD_SHADOW_CLS}`}>
+                <div className={`dash-card-interactive relative flex h-full min-h-[78px] items-center gap-3.5 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 ${CARD_SHADOW_CLS}`}>
                   <CardWatermark
                     variant="receipt"
-                    className="dash-watermark pointer-events-none absolute -bottom-3 -right-3 h-20 w-20 select-none text-slate-900 opacity-[0.04]"
+                    className="dash-watermark pointer-events-none absolute -right-4 -bottom-4 h-16 w-16 select-none text-slate-900 opacity-[0.04]"
                   />
                   <span className="relative z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-brand">
                     <Undo2 className="h-4.5 w-4.5" strokeWidth={2.2} />
@@ -595,109 +532,195 @@ export default function DepositReportClient({
 
           {/* BLOK 3: CARD RIWAYAT AKTIVITAS DEPOSIT */}
           <MotionSection delay={0.14}>
-            <section className={`overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 ${CARD_SHADOW_CLS}`}>
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
-                    <History className="h-4.5 w-4.5" strokeWidth={2.1} />
-                  </span>
-                  <div>
-                    <h2 className="font-heading text-sm font-extrabold text-slate-900">
-                      Riwayat Aktivitas Deposit
-                    </h2>
-                    <p className="text-[11px] font-medium text-slate-500">
-                      Menampilkan {formatNumber(filteredEntries.length)} catatan aktivitas
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <SlidingSegmentedControl
-                    layoutId="deposit-activity-pill"
-                    variant="white"
-                    options={ACTIVITY_TABS}
-                    value={activityFilter as "" | "TOP_UP" | "USAGE" | "REFUND"}
-                    onChange={setActivityFilter}
-                  />
-                  <div className="relative min-w-[200px] sm:w-56">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                    <input
-                      type="search"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Cari pelanggan / catatan..."
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs font-medium text-slate-900 outline-none focus:border-brand focus:bg-white"
-                    />
-                  </div>
-                </div>
+            <div className="space-y-3">
+              {/* Periode juga menentukan angka ringkasan di atas */}
+              <div className="flex flex-wrap items-center gap-2">
+                <SlidingSegmentedControl
+                  layoutId="deposit-period-pill"
+                  variant="brand"
+                  options={PERIOD_PRESETS}
+                  value={preset === "7d" || preset === "30d" ? "week" : preset}
+                  onChange={(next) => {
+                    if (next === "custom") {
+                      setPreset("custom");
+                    } else {
+                      const r = rangeFromPreset(next);
+                      setPreset(next);
+                      setStartDate(r.startDate);
+                      setEndDate(r.endDate);
+                    }
+                  }}
+                />
+                <span className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/85 bg-white h-9 px-2.5 shadow-2xs text-xs font-bold text-slate-700">
+                  <CalendarDays className="h-3.5 w-3.5 text-brand" />
+                  <span>{periodRangeLabel}</span>
+                </span>
+                {hasActiveFilter && (
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-slate-200 bg-white h-9 px-2.5 text-xs font-semibold text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>Reset</span>
+                  </button>
+                )}
               </div>
 
-              {filteredEntries.length === 0 ? (
-                <div className="rounded-xl border border-slate-200/75 bg-slate-50/45 p-10 text-center">
-                  <div className="font-heading text-sm font-extrabold text-slate-800">
-                    Belum ada aktivitas deposit
-                  </div>
-                  <div className="mt-1 text-xs font-medium text-slate-500">
-                    Aktivitas top up, penggunaan, dan refund deposit akan muncul di sini.
-                  </div>
-                </div>
-              ) : (
-                <div className="overflow-x-auto rounded-xl border border-slate-200/80">
-                  <table className="w-full text-left text-xs">
-                    <thead className="border-b border-slate-100 bg-slate-50/80 text-slate-600">
-                      <tr>
-                        <th className="px-3.5 py-3 font-bold">Tanggal</th>
-                        <th className="px-3.5 py-3 font-bold">Pelanggan</th>
-                        <th className="px-3.5 py-3 font-bold">Aktivitas</th>
-                        <th className="px-3.5 py-3 font-bold">Tipe</th>
-                        <th className="px-3.5 py-3 text-right font-bold">Jumlah</th>
-                        <th className="px-3.5 py-3 text-right font-bold">Saldo Akhir</th>
-                        <th className="px-3.5 py-3 font-bold">Metode</th>
-                        <th className="px-3.5 py-3 font-bold">Catatan</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 tabular-nums">
-                      {filteredEntries.map((item) => {
-                        const act = activityLabel(item.activityType);
-                        const isKg = item.depositType === "KG";
-                        const isOut = item.activityType === "USAGE" || item.activityType === "REFUND";
-                        return (
-                          <tr key={item.id} className="dash-row-hover">
-                            <td className="whitespace-nowrap px-3.5 py-3 font-medium text-slate-600">
-                              {item.createdAt ? formatDateTimeID(item.createdAt) : "—"}
-                            </td>
-                            <td className="px-3.5 py-3 font-bold text-slate-900">{item.customerName}</td>
-                            <td className="px-3.5 py-3">
-                              <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${act.cls}`}>
-                                {act.label}
-                              </span>
-                            </td>
-                            <td className="px-3.5 py-3 font-semibold text-slate-600">
-                              {isKg ? "Satuan Kg" : "Rupiah"}
-                            </td>
-                            <td
-                              className={`whitespace-nowrap px-3.5 py-3 text-right font-extrabold ${
-                                isOut ? "text-brand" : "text-emerald-600"
-                              }`}
-                            >
-                              {isOut ? "-" : "+"}
-                              {isKg ? formatKg(Math.abs(item.amount)) : formatRp(Math.abs(item.amount))}
-                            </td>
-                            <td className="whitespace-nowrap px-3.5 py-3 text-right font-bold text-slate-800">
-                              {isKg ? formatKg(item.balanceAfter) : formatRp(item.balanceAfter)}
-                            </td>
-                            <td className="px-3.5 py-3 font-semibold text-slate-600">{item.paymentMethod}</td>
-                            <td className="max-w-[200px] truncate px-3.5 py-3 font-medium text-slate-500">
-                              {item.note || item.referenceId || "—"}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+              {preset === "custom" && (
+                <div className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 min-h-9 px-3 py-1 text-xs">
+                  <span className="font-bold text-slate-600">Rentang (maks. 2 tahun):</span>
+                  <input
+                    type="date"
+                    aria-label="Tanggal mulai"
+                    value={startDate}
+                    min={getTwoYearsAgoYmd()}
+                    max={getTodayYmd()}
+                    onChange={(e) => {
+                      const clamped = clampDateRangeMax2Years(e.target.value, endDate, "start");
+                      setStartDate(clamped.startDate);
+                      setEndDate(clamped.endDate);
+                    }}
+                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-brand"
+                  />
+                  <span className="font-semibold text-slate-400">s/d</span>
+                  <input
+                    type="date"
+                    aria-label="Tanggal selesai"
+                    value={endDate}
+                    min={getTwoYearsAgoYmd()}
+                    max={getTodayYmd()}
+                    onChange={(e) => {
+                      const clamped = clampDateRangeMax2Years(startDate, e.target.value, "end");
+                      setStartDate(clamped.startDate);
+                      setEndDate(clamped.endDate);
+                    }}
+                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-brand"
+                  />
                 </div>
               )}
-            </section>
+
+              <section className={`overflow-hidden rounded-2xl border border-slate-200/80 bg-white ${CARD_SHADOW_CLS}`}>
+                <div className="space-y-3 border-b border-slate-100 p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
+                        <History className="h-4.5 w-4.5" strokeWidth={2.1} />
+                      </span>
+                      <div>
+                        <h2 className="font-heading text-sm font-extrabold text-slate-900">
+                          Riwayat Aktivitas Deposit
+                        </h2>
+                        <p className="text-[11px] font-medium text-slate-500">
+                          Menampilkan {formatNumber(filteredEntries.length)} catatan aktivitas
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="relative min-w-[200px] sm:w-56">
+                      <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                      <input
+                        type="search"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Cari pelanggan / catatan..."
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50 h-9 pl-8 pr-3 text-xs font-medium text-slate-900 outline-none focus:border-brand focus:bg-white"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <SlidingSegmentedControl
+                        layoutId="deposit-activity-pill"
+                        variant="white"
+                        options={ACTIVITY_TABS}
+                        value={activityFilter as "" | "TOP_UP" | "USAGE" | "REFUND"}
+                        onChange={setActivityFilter}
+                      />
+                      <SlidingSegmentedControl
+                        layoutId="deposit-type-pill"
+                        variant="white"
+                        options={TYPE_TABS}
+                        value={typeFilter as "" | "RUPIAH" | "KG"}
+                        onChange={setTypeFilter}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {filteredEntries.length === 0 ? (
+                  <div className="p-10 text-center">
+                    <div className="font-heading text-sm font-extrabold text-slate-800">
+                      Belum ada aktivitas deposit
+                    </div>
+                    <div className="mt-1 text-xs font-medium text-slate-500">
+                      Aktivitas top up, penggunaan, dan refund deposit akan muncul di sini.
+                    </div>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs [&_td:first-child]:pl-5 [&_td:last-child]:pr-5 [&_th:first-child]:pl-5 [&_th:last-child]:pr-5">
+                      <thead className="border-b border-slate-100 bg-slate-50/80 text-slate-600">
+                        <tr>
+                          <th className="px-3.5 py-3 font-bold">Tanggal</th>
+                          <th className="px-3.5 py-3 font-bold">Pelanggan</th>
+                          <th className="px-3.5 py-3 font-bold">Aktivitas</th>
+                          <th className="px-3.5 py-3 font-bold">Tipe</th>
+                          <th className="px-3.5 py-3 font-bold">Jumlah</th>
+                          <th className="px-3.5 py-3 font-bold">Saldo Akhir</th>
+                          <th className="px-3.5 py-3 font-bold">Metode</th>
+                          <th className="px-3.5 py-3 font-bold">Catatan</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 tabular-nums">
+                        {filteredEntries.map((item) => {
+                          const act = activityLabel(item.activityType);
+                          const isKg = item.depositType === "KG";
+                          const isOut = item.activityType === "USAGE" || item.activityType === "REFUND";
+                          return (
+                            <tr key={item.id} className="dash-row-hover">
+                              <td className="whitespace-nowrap px-3.5 py-3 font-medium text-slate-600">
+                                {item.createdAt ? formatDateTimeID(item.createdAt) : "—"}
+                              </td>
+                              <td className="px-3.5 py-3 font-bold text-slate-900">{item.customerName}</td>
+                              <td className="px-3.5 py-3">
+                                <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${act.cls}`}>
+                                  {act.label}
+                                </span>
+                              </td>
+                              <td className="px-3.5 py-3 font-semibold text-slate-600">
+                                {isKg ? "Satuan Kg" : "Rupiah"}
+                              </td>
+                              <td
+                                className={`whitespace-nowrap px-3.5 py-3 font-extrabold ${
+                                  isOut ? "text-brand" : "text-emerald-600"
+                                }`}
+                              >
+                                {isOut ? "-" : "+"}
+                                {isKg ? formatKg(Math.abs(item.amount)) : formatRp(Math.abs(item.amount))}
+                              </td>
+                              <td className="whitespace-nowrap px-3.5 py-3 font-bold text-slate-800">
+                                {isKg ? formatKg(item.balanceAfter) : formatRp(item.balanceAfter)}
+                              </td>
+                              <td className="px-3.5 py-3 font-semibold text-slate-600">
+                                <span className="inline-flex items-center gap-2">
+                                  <PaymentMethodLogo name={item.paymentMethod} size="sm" />
+                                  <span>{item.paymentMethod}</span>
+                                </span>
+                              </td>
+                              <td className="max-w-[200px] truncate px-3.5 py-3 font-medium text-slate-500">
+                                {item.note || item.referenceId || "—"}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            </div>
           </MotionSection>
         </>
       )}

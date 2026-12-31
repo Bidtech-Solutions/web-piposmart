@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
+  CalendarDays,
   ArrowUpDown,
   BarChart3,
   History,
@@ -279,6 +280,12 @@ export default function AnalisaOmsetClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {selected && (
+            <span className="inline-flex h-9 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-800 shadow-2xs">
+              <CalendarDays className="h-3.5 w-3.5 text-brand" />
+              {selected.fullLabel}
+            </span>
+          )}
           <SlidingSegmentedControl
             layoutId="analisa-months-pill"
             variant="brand"
@@ -332,66 +339,74 @@ export default function AnalisaOmsetClient({
         </div>
       ) : (
         <>
-          {/* BLOK 1: HERO CARD MERAH (SAMA SEPERTI _HeroCard MOBILE) + 4 KARTU DETAIL BERIKON */}
+          {/* BLOK 1: HERO CARD MERAH (RAMPING & PADAT lg:col-span-4) + 4 KARTU DETAIL BERIKON */}
           <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
             {/* Hero Card Bulan Terpilih */}
             {selected && (
-              <MotionCard index={0} className="lg:col-span-5">
-                <div className="relative flex h-full flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br from-[#D91E3C] to-[#A3162D] p-5 text-white shadow-[0_12px_28px_-10px_rgba(201,28,57,0.45)]">
+              <MotionCard index={0} className="lg:col-span-4">
+                <div className="relative flex h-full flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br from-[#D91E3C] to-[#A3162D] p-4 text-white shadow-[0_12px_28px_-10px_rgba(201,28,57,0.45)]">
                   <BarChart3
-                    className="pointer-events-none absolute -bottom-5 -right-5 h-36 w-36 text-white/10"
+                    className="pointer-events-none absolute top-[46%] right-4 h-16 w-16 -translate-y-1/2 text-white/12"
                     strokeWidth={1.6}
                   />
 
-                  <div className="relative z-10">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-heading text-sm font-extrabold text-white">
-                        {selected.fullLabel}
+                  <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-2 text-xs font-bold text-white">
+                      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/18">
+                        <BarChart3 className="h-3.5 w-3.5 text-white" />
                       </span>
-                      {isLatest && (
-                        <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-bold text-white">
-                          Terbaru
-                        </span>
-                      )}
-                    </div>
+                      Total Omset
+                    </span>
+                    {isLatest && (
+                      <span className="rounded-full bg-white/18 px-2.5 py-0.5 text-[10.5px] font-bold text-white">
+                        Terbaru
+                      </span>
+                    )}
+                  </div>
 
-                    <div className="mt-2 font-heading text-3xl font-extrabold tracking-tight tabular-nums text-white">
+                  <div className="relative z-10 flex flex-1 flex-col justify-center py-2">
+                    <div className="font-heading text-3xl font-extrabold tracking-tight tabular-nums text-white">
                       {formatRp(selected.omset)}
                     </div>
-                    <div className="mt-1 text-xs font-semibold text-white/80">
+                    <div className="mt-0.5 text-xs font-semibold text-white/80">
                       {formatNumber(selected.orders)} transaksi tercatat
                     </div>
                   </div>
 
                   {showGrowth ? (
-                    <div className="relative z-10 mt-5 grid grid-cols-2 gap-3 border-t border-white/20 pt-4">
-                      <div className="rounded-xl bg-white/12 px-3 py-2.5">
-                        <div className="text-[11px] font-semibold text-white/80">
-                          Pertumbuhan (%)
-                        </div>
-                        <div className="mt-1 inline-flex items-center gap-1 font-heading text-base font-extrabold tabular-nums">
-                          {selected.growthPct > 0 ? (
-                            <TrendingUp className="h-4 w-4 text-emerald-300" />
-                          ) : selected.growthPct < 0 ? (
-                            <TrendingDown className="h-4 w-4 text-rose-200" />
-                          ) : (
-                            <Minus className="h-4 w-4 text-white/70" />
-                          )}
-                          <span>{formatSignedPct(selected.growthPct)}</span>
+                    <div className="relative z-10 grid grid-cols-2 gap-3 border-t border-white/20 pt-2.5">
+                      <div className="flex items-center gap-2">
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/16">
+                          {selected.growthPct < 0 ? (
+                          <TrendingDown className="h-3.5 w-3.5 text-white" />
+                        ) : selected.growthPct > 0 ? (
+                          <TrendingUp className="h-3.5 w-3.5 text-white" />
+                        ) : (
+                          <Minus className="h-3.5 w-3.5 text-white" />
+                        )}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-[11px] text-white/75">Pertumbuhan (%)</div>
+                          <div className="truncate font-heading text-xs font-extrabold tabular-nums">
+                            {formatSignedPct(selected.growthPct)}
+                          </div>
                         </div>
                       </div>
-                      <div className="rounded-xl bg-white/12 px-3 py-2.5">
-                        <div className="text-[11px] font-semibold text-white/80">
-                          Pertumbuhan (Rp)
-                        </div>
-                        <div className="mt-1 truncate font-heading text-base font-extrabold tabular-nums">
-                          {formatSignedRp(selected.growthNominal)}
+                      <div className="flex items-center gap-2">
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/16">
+                          <ArrowUpDown className="h-3.5 w-3.5 text-white" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-[11px] text-white/75">Pertumbuhan (Rp)</div>
+                          <div className="truncate font-heading text-xs font-extrabold tabular-nums">
+                            {formatSignedRp(selected.growthNominal)}
+                          </div>
                         </div>
                       </div>
                     </div>
                   ) : (
-                    <div className="relative z-10 mt-5 border-t border-white/20 pt-3 text-xs font-semibold text-white/80">
-                      Bulan awal pencatatan omset pada rentang {months} bulan.
+                    <div className="relative z-10 border-t border-white/20 pt-2.5 text-[11.5px] font-semibold text-white/80">
+                      Bulan awal pencatatan omset ({months} bulan).
                     </div>
                   )}
                 </div>
@@ -399,23 +414,23 @@ export default function AnalisaOmsetClient({
             )}
 
             {/* 4 Card Detail Bulan Terpilih Berikon (persis _MetricGrid mobile) */}
-            <div className="grid grid-cols-2 gap-3.5 lg:col-span-7">
+            <div className="grid grid-cols-2 gap-3.5 lg:col-span-8">
               {detailMetrics.map((m, idx) => {
                 const wmMap: WatermarkVariant[] = ["sales", "wallet", "receipt", "profit"];
                 return (
                   <MotionCard key={m.key} index={idx + 1}>
-                    <div className={`dash-card-interactive relative flex h-full flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4.5 ${CARD_SHADOW_CLS}`}>
+                    <div className={`dash-card-interactive relative flex h-full min-h-[88px] items-center gap-3.5 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 ${CARD_SHADOW_CLS}`}>
                       <CardWatermark
                         variant={wmMap[idx % wmMap.length]}
-                        className="dash-watermark pointer-events-none absolute -bottom-3 -right-3 h-20 w-20 select-none text-slate-900 opacity-[0.04]"
+                        className="dash-watermark pointer-events-none absolute -right-4 -bottom-4 h-16 w-16 select-none text-slate-900 opacity-[0.04]"
                       />
-                      <span className={`relative z-10 flex h-9 w-9 items-center justify-center rounded-xl ${m.iconWrap}`}>
+                      <span className={`relative z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${m.iconWrap}`}>
                         {m.icon}
                       </span>
-                      <div className="relative z-10 mt-3">
+                      <div className="relative z-10 min-w-0">
                         <div className="text-xs font-bold text-slate-500">{m.label}</div>
                         <div
-                          className={`mt-0.5 font-heading text-lg font-extrabold tracking-tight tabular-nums sm:text-xl ${
+                          className={`mt-0.5 font-heading text-lg font-extrabold tracking-tight tabular-nums ${
                             m.valueCls || "text-slate-900"
                           }`}
                         >

@@ -103,7 +103,7 @@ export default function OperationalListClient({
         <button
           type="button"
           onClick={() => setNonce((n) => n + 1)}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white h-9 px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
           Muat Ulang
@@ -142,7 +142,7 @@ export default function OperationalListClient({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Cari data..."
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-xs text-slate-900 outline-none focus:border-brand focus:bg-white"
+            className="w-full rounded-xl border border-slate-200 bg-slate-50 h-9 pl-9 pr-3 text-xs text-slate-900 outline-none focus:border-brand focus:bg-white"
           />
         </div>
       </div>
@@ -166,7 +166,7 @@ export default function OperationalListClient({
               <thead className="border-b border-slate-100 bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                 <tr>
                   {currentTab.columns.map((col) => (
-                    <th key={col.label} className={`px-4 py-3 ${col.align === "right" ? "text-right" : ""}`}>
+                    <th key={col.label} className="px-4 py-3">
                       {col.label}
                     </th>
                   ))}
@@ -180,7 +180,7 @@ export default function OperationalListClient({
                       return (
                         <td
                           key={col.label}
-                          className={`px-4 py-3 text-xs ${col.align === "right" ? "text-right font-semibold tabular-nums text-slate-900" : "text-slate-700"}`}
+                          className={`px-4 py-3 text-xs ${col.align === "right" ? "font-semibold tabular-nums text-slate-900" : "text-slate-700"}`}
                         >
                           {col.format === "status" ? (
                             <span

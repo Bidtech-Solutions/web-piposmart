@@ -3,10 +3,13 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  SlidersHorizontal,
   ArrowDownLeft,
   Ban,
   Bike,
+  CalendarDays,
   Check,
+  CheckCircle2,
   ChevronDown,
   FileText,
   Percent,
@@ -16,6 +19,7 @@ import {
   Search,
   Shirt,
   Tag,
+  TrendingUp,
   User,
   Wallet,
   X,
@@ -35,11 +39,14 @@ import {
   type WatermarkVariant,
 } from "@/components/dashboard/LaundryWatermark";
 import {
+  clampDateRangeMax2Years,
   dashFetch,
   extractList,
   formatDateID,
   formatNumber,
   formatRp,
+  getTodayYmd,
+  getTwoYearsAgoYmd,
   pickNumber,
   pickString,
   rangeFromPreset,
@@ -53,6 +60,15 @@ type NotaStatusChip = "semua" | "Lunas" | "Belum Lunas" | "DP" | "Batal";
 
 type FilterOption = { value: string; label: string; disabled?: boolean };
 type CustomerOption = { id: string; name: string; phone?: string };
+// Filter khusus Riwayat Nota (seperti filter di "Riwayat Transaksi" pada mobile).
+type NotaFilter = {
+  startDate: string;
+  endDate: string;
+  statusPesanan: string;
+  metode: string;
+  pelangganId: string;
+  pelangganNama: string;
+};
 
 const CARD_SHADOW_CLS =
   "shadow-[0_2px_10px_-3px_rgba(15,23,42,0.08),0_4px_14px_-6px_rgba(15,23,42,0.06)]";
@@ -137,7 +153,7 @@ function FilterSelectPopover({
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border h-9 px-3 text-xs font-semibold transition ${
           open || value
             ? "border-brand/45 bg-white text-slate-900 shadow-2xs ring-2 ring-brand/10"
             : "border-slate-200/90 bg-white text-slate-700 shadow-2xs hover:border-slate-300 hover:text-slate-900"
@@ -248,7 +264,7 @@ function CustomerSearchPopover({
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border h-9 px-3 text-xs font-semibold transition ${
           open || value
             ? "border-brand/45 bg-white text-slate-900 shadow-2xs ring-2 ring-brand/10"
             : "border-slate-200/90 bg-white text-slate-700 shadow-2xs hover:border-slate-300 hover:text-slate-900"
@@ -541,24 +557,53 @@ export default function SalesReportClient({
     };
   }, [startDate, endDate, statusFilter, statusPesananFilter, metodeFilter, pelangganId, nonce]);
 
+  // Riwayat Nota awalnya mengikuti filter laporan; begitu diubah di tab ini, hanya
+  // riwayat yang terpengaruh. Mengubah filter laporan mengembalikannya mengikuti.
+  const pageFilterKey = [startDate, endDate, statusFilter, statusPesananFilter, metodeFilter, pelangganId].join("|");
+  const [notaOverride, setNotaOverride] = useState<{ key: string; value: NotaFilter } | null>(null);
+  const [notaFilterOpen, setNotaFilterOpen] = useState(false);
+  const notaCustom = notaOverride?.key === pageFilterKey ? notaOverride.value : null;
+  const notaStart = notaCustom?.startDate ?? startDate;
+  const notaEnd = notaCustom?.endDate ?? endDate;
+  const notaStatusPesanan = notaCustom?.statusPesanan ?? statusPesananFilter;
+  const notaMetode = notaCustom?.metode ?? metodeFilter;
+  const notaPelangganId = notaCustom?.pelangganId ?? pelangganId;
+  const notaPelangganNama = notaCustom?.pelangganNama ?? pelangganNama;
+  const hasNotaFilter = notaCustom !== null;
+
+  function patchNotaFilter(patch: Partial<NotaFilter>) {
+    setNotaOverride({
+      key: pageFilterKey,
+      value: {
+        startDate: notaStart,
+        endDate: notaEnd,
+        statusPesanan: notaStatusPesanan,
+        metode: notaMetode,
+        pelangganId: notaPelangganId,
+        pelangganNama: notaPelangganNama,
+        ...patch,
+      },
+    });
+  }
+
   // Muat Riwayat Nota saat tab Riwayat Nota dibuka atau filter berubah
   useEffect(() => {
     if (tab !== "nota") return;
     let alive = true;
-    const qs = new URLSearchParams({ date: startDate, end_date: endDate, page: "1", limit: "100" });
+    const qs = new URLSearchParams({ date: notaStart, end_date: notaEnd, page: "1", limit: "100" });
 
     if (notaChip === "Batal") {
       qs.set("status_pesanan", "Batal");
-    } else if (notaChip === "Belum Lunas") {
-      qs.set("status_pembayaran", "Belum Lunas dan DP");
-    } else if (notaChip !== "semua") {
-      qs.set("status_pembayaran", notaChip);
     } else {
-      if (statusFilter) qs.set("status_pembayaran", statusFilter);
-      if (statusPesananFilter) qs.set("status_pesanan", statusPesananFilter);
+      if (notaChip === "Belum Lunas") qs.set("status_pembayaran", "Belum Lunas dan DP");
+      else if (notaChip !== "semua") qs.set("status_pembayaran", notaChip);
+      else if (statusFilter && !hasNotaFilter) qs.set("status_pembayaran", statusFilter);
+      if (notaStatusPesanan && (notaChip === "semua" || hasNotaFilter)) {
+        qs.set("status_pesanan", notaStatusPesanan);
+      }
     }
-    if (metodeFilter) qs.set("metode", metodeFilter);
-    if (pelangganId) qs.set("pelanggan_id", pelangganId);
+    if (notaMetode) qs.set("metode", notaMetode);
+    if (notaPelangganId) qs.set("pelanggan_id", notaPelangganId);
     if (notaSearch.trim()) qs.set("search", notaSearch.trim());
 
     async function loadNotas() {
@@ -580,13 +625,14 @@ export default function SalesReportClient({
     };
   }, [
     tab,
-    startDate,
-    endDate,
+    notaStart,
+    notaEnd,
     notaChip,
     statusFilter,
-    statusPesananFilter,
-    metodeFilter,
-    pelangganId,
+    hasNotaFilter,
+    notaStatusPesanan,
+    notaMetode,
+    notaPelangganId,
     notaSearch,
     nonce,
   ]);
@@ -736,6 +782,7 @@ export default function SalesReportClient({
     setPelangganNama("");
     setNotaChip("semua");
     setNotaSearch("");
+    setNotaOverride(null);
   }
 
   // Susun dokumen Export Laporan Penjualan 100% sesuai sales_export_data.dart & sales_report_pdf_builder.dart mobile
@@ -845,29 +892,42 @@ export default function SalesReportClient({
     statusPesananFilter,
   ]);
 
-  const topCards: { label: string; value: string; valueCls: string; watermark: WatermarkVariant }[] = [
+  const periodBadgeLabel =
+    startDate === endDate ? formatDateID(startDate) : `${formatDateID(startDate)} – ${formatDateID(endDate)}`;
+
+  const topCards: {
+    label: string;
+    value: string;
+    gradient: string;
+    icon: ReactNode;
+    watermark: WatermarkVariant;
+  }[] = [
     {
       label: "Total Penjualan",
       value: formatRp(parsed.keuangan.totalPenjualan),
-      valueCls: "text-slate-900",
+      gradient: "from-[#3B82F6] to-[#1D4ED8]",
+      icon: <TrendingUp className="h-4.5 w-4.5" strokeWidth={2.2} />,
       watermark: "sales",
     },
     {
       label: "Total Pendapatan Kotor",
       value: formatRp(parsed.keuangan.pendapatanKotor),
-      valueCls: "text-blue-600",
+      gradient: "from-[#0EA5E9] to-[#0369A1]",
+      icon: <Wallet className="h-4.5 w-4.5" strokeWidth={2.2} />,
       watermark: "wallet",
     },
     {
       label: "Lunas",
       value: formatRp(parsed.keuangan.totalLunas),
-      valueCls: "text-emerald-600",
+      gradient: "from-[#10B981] to-[#047857]",
+      icon: <CheckCircle2 className="h-4.5 w-4.5" strokeWidth={2.2} />,
       watermark: "done",
     },
     {
       label: "Total Transaksi",
       value: formatNumber(parsed.transaksi.total),
-      valueCls: "text-slate-900",
+      gradient: "from-[#6366F1] to-[#4338CA]",
+      icon: <Receipt className="h-4.5 w-4.5" strokeWidth={2.2} />,
       watermark: "receipt",
     },
   ];
@@ -900,25 +960,33 @@ export default function SalesReportClient({
         </div>
       </div>
 
-      {/* Bar Filter Simpel Seperti Dashboard: Periode Kiri + Dropdown Filter Kanan */}
+      {/* Bar Filter Simpel Seperti Dashboard: Periode Kiri + Tanggal & Dropdown Filter Kanan */}
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <SlidingSegmentedControl
-            layoutId="sales-period-pill"
-            variant="brand"
-            options={PERIOD_PRESETS}
-            value={preset === "7d" || preset === "30d" ? "week" : preset}
-            onChange={(next) => {
-              if (next === "custom") {
-                setPreset("custom");
-              } else {
-                const r = rangeFromPreset(next);
-                setPreset(next);
-                setStartDate(r.startDate);
-                setEndDate(r.endDate);
-              }
-            }}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <SlidingSegmentedControl
+              layoutId="sales-period-pill"
+              variant="brand"
+              options={PERIOD_PRESETS}
+              value={preset === "7d" || preset === "30d" ? "week" : preset}
+              onChange={(next) => {
+                if (next === "custom") {
+                  setPreset("custom");
+                } else {
+                  const r = rangeFromPreset(next);
+                  setPreset(next);
+                  setStartDate(r.startDate);
+                  setEndDate(r.endDate);
+                }
+              }}
+            />
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-xl border border-slate-200/85 bg-white h-9 px-3 text-xs font-bold text-slate-700 ${CARD_SHADOW_CLS}`}
+            >
+              <CalendarDays className="h-3.5 w-3.5 text-brand" />
+              <span>{periodBadgeLabel}</span>
+            </span>
+          </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <FilterSelectPopover
@@ -953,7 +1021,7 @@ export default function SalesReportClient({
                 type="button"
                 onClick={resetAllFilters}
                 title="Reset semua filter"
-                className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-[0.98]"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-slate-200 bg-white h-9 px-2.5 text-xs font-semibold text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-[0.98]"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span>Reset</span>
@@ -963,23 +1031,36 @@ export default function SalesReportClient({
         </div>
 
         {preset === "custom" && (
-          <div className={`inline-flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2 text-xs ${CARD_SHADOW_CLS}`}>
+          <div className={`inline-flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-white min-h-9 px-3.5 py-1 text-xs ${CARD_SHADOW_CLS}`}>
             <span className="font-bold text-slate-600">Rentang Tanggal:</span>
             <input
               type="date"
               aria-label="Tanggal mulai"
+              min={getTwoYearsAgoYmd()}
+              max={getTodayYmd()}
               value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
+              onChange={(e) => {
+                const clamped = clampDateRangeMax2Years(e.target.value, endDate, "start");
+                setStartDate(clamped.startDate);
+                setEndDate(clamped.endDate);
+              }}
               className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-brand focus:bg-white"
             />
             <span className="font-semibold text-slate-400">s/d</span>
             <input
               type="date"
               aria-label="Tanggal selesai"
+              min={getTwoYearsAgoYmd()}
+              max={getTodayYmd()}
               value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
+              onChange={(e) => {
+                const clamped = clampDateRangeMax2Years(startDate, e.target.value, "end");
+                setStartDate(clamped.startDate);
+                setEndDate(clamped.endDate);
+              }}
               className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-brand focus:bg-white"
             />
+            <span className="text-[11px] font-medium text-slate-400">· Maks. 2 tahun</span>
           </div>
         )}
       </div>
@@ -994,18 +1075,25 @@ export default function SalesReportClient({
         <AnalyticsSkeleton cards={4} withChart withTable />
       ) : (
         <>
-          {/* BLOK 1: 4 KARTU UTAMA */}
+          {/* BLOK 1: 4 KARTU UTAMA BERWARNA + BERIKON + WATERMARK SUDUT KANAN BAWAH */}
           <section className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
             {topCards.map((card, idx) => (
               <MotionCard key={card.label} index={idx}>
-                <div className={`dash-card-interactive h-full rounded-2xl border border-slate-200/80 bg-white p-4.5 ${CARD_SHADOW_CLS}`}>
+                <div
+                  className={`relative flex h-full min-h-[114px] flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br p-4 text-white shadow-[0_6px_18px_-8px_rgba(15,23,42,0.28)] transition duration-150 hover:-translate-y-0.5 hover:shadow-[0_12px_24px_-10px_rgba(15,23,42,0.34)] ${card.gradient}`}
+                >
                   <CardWatermark
                     variant={card.watermark}
-                    className="dash-watermark pointer-events-none absolute -bottom-3 -right-3 h-22 w-22 select-none text-slate-900 opacity-[0.045]"
+                    className="pointer-events-none absolute -right-5 -bottom-5 h-20 w-20 select-none text-white opacity-[0.16]"
                   />
-                  <div className="relative z-10">
-                    <div className="text-xs font-bold text-slate-600">{card.label}</div>
-                    <div className={`mt-2 font-heading text-xl font-extrabold tracking-tight tabular-nums ${card.valueCls}`}>
+                  <div className="relative z-10 flex items-center justify-between gap-2">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/20 text-white">
+                      {card.icon}
+                    </span>
+                  </div>
+                  <div className="relative z-10 mt-3">
+                    <div className="text-xs font-bold text-white/90">{card.label}</div>
+                    <div className="mt-0.5 font-heading text-lg font-extrabold tracking-tight tabular-nums text-white sm:text-xl">
                       {card.value}
                     </div>
                   </div>
@@ -1038,7 +1126,7 @@ export default function SalesReportClient({
                 onChange={setTab}
               />
               <span className="text-xs font-semibold text-slate-500">
-                Periode {startDate} s/d {endDate}
+                Periode {tab === "nota" ? notaStart : startDate} s/d {tab === "nota" ? notaEnd : endDate}
               </span>
             </div>
 
@@ -1141,10 +1229,10 @@ export default function SalesReportClient({
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -4 }}
                   transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                  className="grid grid-cols-1 gap-4 text-xs lg:grid-cols-3"
+                  className="grid grid-cols-1 items-stretch gap-4 text-xs md:grid-cols-2 xl:grid-cols-3"
                 >
-                  {/* Kolom 1: Card Status Pembayaran + Card Diskon, Batal & Deposit */}
-                  <div className="space-y-4">
+                  {/* Kolom kiri: status pembayaran, diskon/batal/deposit, pemakaian diskon */}
+                  <div className="flex flex-col gap-4">
                     <div className={`rounded-2xl border border-slate-200/80 bg-white p-5 ${CARD_SHADOW_CLS}`}>
                       <div className="mb-3 flex items-center gap-2.5">
                         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
@@ -1193,107 +1281,22 @@ export default function SalesReportClient({
                         ))}
                       </div>
                     </div>
-                  </div>
 
-                  {/* Kolom 2: Card Layanan Terjual (ikon ungu + scroll tipis) */}
-                  <div className={`flex flex-col rounded-2xl border border-slate-200/80 bg-white p-5 ${CARD_SHADOW_CLS}`}>
-                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
-                          <Shirt className="h-4.5 w-4.5" strokeWidth={2.1} />
-                        </span>
-                        <span className="font-heading text-sm font-extrabold text-slate-900">
-                          Layanan Terjual
-                        </span>
-                      </div>
-                      {parsed.unitTotals.length > 0 && (
-                        <span className="rounded-full bg-rose-50 px-2.5 py-0.5 text-[11px] font-extrabold tabular-nums text-brand">
-                          {parsed.unitTotals.map((u) => `${formatNumber(u.qty)} ${u.label}`).join(" • ")}
-                        </span>
-                      )}
-                    </div>
-                    {parsed.groupedLayanan.length === 0 ? (
-                      <div className="flex flex-1 items-center justify-center py-8 text-center font-medium text-slate-400">
-                        Belum ada rincian layanan pada periode ini.
-                      </div>
-                    ) : (
-                      <div className="dash-scroll max-h-80 space-y-3 overflow-y-auto pr-1">
-                        {parsed.groupedLayanan.map(([kategori, items]) => (
-                          <div key={kategori}>
-                            <div className="px-2 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                              {kategori}
-                            </div>
-                            <div className="divide-y divide-slate-100">
-                              {items.map((item, idx) => (
-                                <div key={`${item.nama}-${idx}`} className="dash-row-hover flex justify-between gap-3 rounded-lg px-2 py-2">
-                                  <span className="truncate font-medium text-slate-700">{item.nama}</span>
-                                  <span className="shrink-0 font-bold tabular-nums text-slate-900">
-                                    {formatNumber(item.qty)} {item.satuan}
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Kolom 3: Card Antar Jemput + Card Pemakaian Diskon */}
-                  <div className="space-y-4">
-                    <div className={`rounded-2xl border border-slate-200/80 bg-white p-5 ${CARD_SHADOW_CLS}`}>
-                      <div className="mb-3 flex items-center gap-2.5">
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-cyan-50 text-cyan-600">
-                          <Bike className="h-4.5 w-4.5" strokeWidth={2.1} />
-                        </span>
-                        <span className="font-heading text-sm font-extrabold text-slate-900">
-                          Pendapatan Antar Jemput
-                        </span>
-                      </div>
-                      {!parsed.antarJemput ? (
-                        <div className="py-4 text-center font-medium text-slate-400">
-                          Tidak ada data antar jemput.
+                    <div className={`flex-1 rounded-2xl border border-slate-200/80 bg-white p-5 ${CARD_SHADOW_CLS}`}>
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
+                            <Percent className="h-4.5 w-4.5" strokeWidth={2.1} />
+                          </span>
+                          <span className="font-heading text-sm font-extrabold text-slate-900">
+                            Pemakaian Diskon
+                          </span>
                         </div>
-                      ) : (
-                        <div className="divide-y divide-slate-100">
-                          <div className="dash-row-hover flex justify-between gap-3 rounded-lg px-2 py-2 font-extrabold">
-                            <span className="text-slate-700">Total Antar Jemput</span>
-                            <span className="tabular-nums text-slate-900">{formatRp(parsed.antarJemput.total)}</span>
-                          </div>
-                          <div className="dash-row-hover flex justify-between gap-3 rounded-lg px-2 py-1.5">
-                            <span className="font-medium text-slate-600">Jemput</span>
-                            <span className="font-bold tabular-nums text-slate-900">{formatRp(parsed.antarJemput.jemput)}</span>
-                          </div>
-                          <div className="dash-row-hover flex justify-between gap-3 rounded-lg px-2 py-1.5">
-                            <span className="font-medium text-slate-600">Antar</span>
-                            <span className="font-bold tabular-nums text-slate-900">{formatRp(parsed.antarJemput.antar)}</span>
-                          </div>
-                          {parsed.antarJemput.rows.length > 0 && (
-                            <div className="dash-scroll max-h-28 divide-y divide-slate-100 overflow-y-auto pt-1 pr-1">
-                              {parsed.antarJemput.rows.slice(0, 8).map((r, idx) => (
-                                <div key={idx} className="dash-row-hover flex justify-between gap-3 rounded-lg px-2 py-1.5">
-                                  <span className="truncate font-medium text-slate-600">
-                                    {pickString(r, ["nama", "pelanggan_nama"], "Nasabah")}
-                                  </span>
-                                  <span className="shrink-0 font-bold tabular-nums text-slate-900">
-                                    {formatRp(pickNumber(r, ["total", "biaya"]))}
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className={`rounded-2xl border border-slate-200/80 bg-white p-5 ${CARD_SHADOW_CLS}`}>
-                      <div className="mb-3 flex items-center gap-2.5">
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
-                          <Percent className="h-4.5 w-4.5" strokeWidth={2.1} />
-                        </span>
-                        <span className="font-heading text-sm font-extrabold text-slate-900">
-                          Pemakaian Diskon
-                        </span>
+                        {parsed.diskon && (
+                          <span className="font-heading text-xs font-extrabold tabular-nums text-brand">
+                            - {formatRp(parsed.diskon.totalPotongan)}
+                          </span>
+                        )}
                       </div>
                       {!parsed.diskon ? (
                         <div className="py-4 text-center font-medium text-slate-400">
@@ -1313,21 +1316,109 @@ export default function SalesReportClient({
                               {formatNumber(parsed.diskon.nasabahBerdiskon)} nasabah
                             </span>
                           </div>
-                          <div className="dash-row-hover flex justify-between gap-3 rounded-lg px-2 py-2 font-extrabold">
-                            <span className="text-slate-700">Total Potongan</span>
-                            <span className="tabular-nums text-brand">
-                              - {formatRp(parsed.diskon.totalPotongan)}
-                            </span>
-                          </div>
                           {parsed.diskon.rows.length > 0 && (
-                            <div className="dash-scroll max-h-28 divide-y divide-slate-100 overflow-y-auto pt-1 pr-1">
-                              {parsed.diskon.rows.slice(0, 8).map((r, idx) => (
+                            <div className="dash-scroll max-h-36 divide-y divide-slate-100 overflow-y-auto pt-1 pr-1">
+                              {parsed.diskon.rows.map((r, idx) => (
                                 <div key={idx} className="dash-row-hover flex justify-between gap-3 rounded-lg px-2 py-1.5">
                                   <span className="truncate font-medium text-slate-600">
                                     {pickString(r, ["nama", "pelanggan_nama"], "Nasabah")}
                                   </span>
                                   <span className="shrink-0 font-bold tabular-nums text-brand">
                                     - {formatRp(pickNumber(r, ["potongan", "total_potongan"]))}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Kolom tengah: daftar panjang digulir, tidak memanjangkan baris */}
+                  <div className="relative">
+                    <div className={`flex flex-col xl:absolute xl:inset-0 rounded-2xl border border-slate-200/80 bg-white p-5 ${CARD_SHADOW_CLS}`}>
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
+                            <Shirt className="h-4.5 w-4.5" strokeWidth={2.1} />
+                          </span>
+                          <span className="font-heading text-sm font-extrabold text-slate-900">
+                            Layanan Terjual
+                          </span>
+                        </div>
+                        {parsed.unitTotals.length > 0 && (
+                          <span className="rounded-full bg-rose-50 px-2.5 py-0.5 text-[11px] font-extrabold tabular-nums text-brand">
+                            {parsed.unitTotals.map((u) => `${formatNumber(u.qty)} ${u.label}`).join(" • ")}
+                          </span>
+                        )}
+                      </div>
+                      {parsed.groupedLayanan.length === 0 ? (
+                        <div className="py-6 text-center font-medium text-slate-400">
+                          Belum ada rincian layanan pada periode ini.
+                        </div>
+                      ) : (
+                        <div className="dash-scroll max-h-80 min-h-0 flex-1 space-y-3 overflow-y-auto pr-1 xl:max-h-none">
+                          {parsed.groupedLayanan.map(([kategori, items]) => (
+                            <div key={kategori}>
+                              <div className="px-2 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                                {kategori}
+                              </div>
+                              <div className="divide-y divide-slate-100">
+                                {items.map((item, idx) => (
+                                  <div key={`${item.nama}-${idx}`} className="dash-row-hover flex justify-between gap-3 rounded-lg px-2 py-2">
+                                    <span className="truncate font-medium text-slate-700">{item.nama}</span>
+                                    <span className="shrink-0 font-bold tabular-nums text-slate-900">
+                                      {formatNumber(item.qty)} {item.satuan}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Kolom kanan: pendapatan antar jemput */}
+                  <div className="relative md:col-span-2 xl:col-span-1">
+                    <div className={`flex flex-col rounded-2xl border border-slate-200/80 bg-white p-5 xl:absolute xl:inset-0 ${CARD_SHADOW_CLS}`}>
+                      <div className="mb-3 flex items-center gap-2.5">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-cyan-50 text-cyan-600">
+                          <Bike className="h-4.5 w-4.5" strokeWidth={2.1} />
+                        </span>
+                        <span className="font-heading text-sm font-extrabold text-slate-900">
+                          Pendapatan Antar Jemput
+                        </span>
+                      </div>
+                      {!parsed.antarJemput ? (
+                        <div className="py-3 text-center font-medium text-slate-400">
+                          Tidak ada data antar jemput.
+                        </div>
+                      ) : (
+                        <div className="flex min-h-0 flex-1 flex-col divide-y divide-slate-100">
+                          <div className="dash-row-hover flex justify-between gap-3 rounded-lg px-2 py-2 font-extrabold">
+                            <span className="text-slate-700">Total Antar Jemput</span>
+                            <span className="tabular-nums text-slate-900">{formatRp(parsed.antarJemput.total)}</span>
+                          </div>
+                          <div className="dash-row-hover flex justify-between gap-3 rounded-lg px-2 py-1.5">
+                            <span className="font-medium text-slate-600">Jemput</span>
+                            <span className="font-bold tabular-nums text-slate-900">{formatRp(parsed.antarJemput.jemput)}</span>
+                          </div>
+                          <div className="dash-row-hover flex justify-between gap-3 rounded-lg px-2 py-1.5">
+                            <span className="font-medium text-slate-600">Antar</span>
+                            <span className="font-bold tabular-nums text-slate-900">{formatRp(parsed.antarJemput.antar)}</span>
+                          </div>
+                          {parsed.antarJemput.rows.length > 0 && (
+                            <div className="dash-scroll max-h-48 min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto pt-1 pr-1 xl:max-h-none">
+                              {parsed.antarJemput.rows.map((r, idx) => (
+                                <div key={idx} className="dash-row-hover flex justify-between gap-3 rounded-lg px-2 py-1.5">
+                                  <span className="truncate font-medium text-slate-600">
+                                    {pickString(r, ["nama", "pelanggan_nama"], "Nasabah")}
+                                  </span>
+                                  <span className="shrink-0 font-bold tabular-nums text-slate-900">
+                                    {formatRp(pickNumber(r, ["total", "biaya"]))}
                                   </span>
                                 </div>
                               ))}
@@ -1375,17 +1466,91 @@ export default function SalesReportClient({
                       </div>
                     </div>
 
-                    <div className="relative min-w-[200px] sm:w-64">
-                      <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                      <input
-                        type="search"
-                        value={notaSearch}
-                        onChange={(e) => setNotaSearch(e.target.value)}
-                        placeholder="Cari no. nota / pelanggan..."
-                        className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-8 pr-3 text-xs font-medium text-slate-900 outline-none focus:border-brand focus:bg-white"
-                      />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="relative min-w-[200px] sm:w-64">
+                        <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                        <input
+                          type="search"
+                          value={notaSearch}
+                          onChange={(e) => setNotaSearch(e.target.value)}
+                          placeholder="Cari no. nota / pelanggan..."
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50 h-9 pl-8 pr-3 text-xs font-medium text-slate-900 outline-none focus:border-brand focus:bg-white"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setNotaFilterOpen((v) => !v)}
+                        aria-expanded={notaFilterOpen}
+                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border h-9 px-3 text-xs font-bold transition active:scale-[0.98] ${
+                          notaFilterOpen || hasNotaFilter
+                            ? "border-brand/40 bg-rose-50 text-brand"
+                            : "border-slate-200 bg-white text-slate-700 hover:border-brand/40 hover:text-brand"
+                        }`}
+                      >
+                        <SlidersHorizontal className="h-3.5 w-3.5" />
+                        Filter Riwayat
+                        {hasNotaFilter && <span className="h-1.5 w-1.5 rounded-full bg-brand" />}
+                      </button>
                     </div>
                   </div>
+
+                  {notaFilterOpen && (
+                    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2.5">
+                      <input
+                        type="date"
+                        aria-label="Riwayat: tanggal mulai"
+                        min={getTwoYearsAgoYmd()}
+                        max={getTodayYmd()}
+                        value={notaStart}
+                        onChange={(e) => {
+                          const c = clampDateRangeMax2Years(e.target.value, notaEnd, "start");
+                          patchNotaFilter({ startDate: c.startDate, endDate: c.endDate });
+                        }}
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 outline-none focus:border-brand"
+                      />
+                      <span className="font-semibold text-slate-400">s/d</span>
+                      <input
+                        type="date"
+                        aria-label="Riwayat: tanggal selesai"
+                        min={getTwoYearsAgoYmd()}
+                        max={getTodayYmd()}
+                        value={notaEnd}
+                        onChange={(e) => {
+                          const c = clampDateRangeMax2Years(notaStart, e.target.value, "end");
+                          patchNotaFilter({ startDate: c.startDate, endDate: c.endDate });
+                        }}
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 outline-none focus:border-brand"
+                      />
+                      <FilterSelectPopover
+                        prefix="Pesanan"
+                        value={notaStatusPesanan}
+                        options={statusPesananOptions}
+                        onChange={(v) => patchNotaFilter({ statusPesanan: v })}
+                      />
+                      <FilterSelectPopover
+                        prefix="Metode"
+                        value={notaMetode}
+                        options={metodeFilterOptions}
+                        onChange={(v) => patchNotaFilter({ metode: v })}
+                      />
+                      <CustomerSearchPopover
+                        value={notaPelangganId}
+                        selectedName={notaPelangganNama}
+                        customers={customers}
+                        onChange={(id, name) => patchNotaFilter({ pelangganId: id, pelangganNama: name })}
+                      />
+                      {hasNotaFilter && (
+                        <button
+                          type="button"
+                          onClick={() => setNotaOverride(null)}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-slate-200 bg-white h-9 px-2.5 text-xs font-semibold text-slate-600 transition hover:border-brand/40 hover:text-brand"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          Reset
+                        </button>
+                      )}
+                    </div>
+                  )}
 
                   {notaLoading ? (
                     <div className="h-44 animate-pulse rounded-xl bg-slate-100" />
@@ -1403,9 +1568,9 @@ export default function SalesReportClient({
                             <th className="px-3.5 py-3 font-bold">Pelanggan</th>
                             <th className="px-3.5 py-3 font-bold">Status Pesanan</th>
                             <th className="px-3.5 py-3 font-bold">Status Pembayaran</th>
-                            <th className="px-3.5 py-3 text-right font-bold">DP</th>
-                            <th className="px-3.5 py-3 text-right font-bold">Diskon</th>
-                            <th className="px-3.5 py-3 text-right font-bold">Harga Penjualan</th>
+                            <th className="px-3.5 py-3 font-bold">DP</th>
+                            <th className="px-3.5 py-3 font-bold">Diskon</th>
+                            <th className="px-3.5 py-3 font-bold">Harga Penjualan</th>
                             <th className="px-3.5 py-3 font-bold">Metode Bayar</th>
                           </tr>
                         </thead>
@@ -1436,13 +1601,13 @@ export default function SalesReportClient({
                                     {stBayar}
                                   </span>
                                 </td>
-                                <td className="px-3.5 py-3 text-right font-semibold text-slate-700">
+                                <td className="px-3.5 py-3 font-semibold text-slate-700">
                                   {formatRp(dpAmt)}
                                 </td>
-                                <td className="px-3.5 py-3 text-right font-semibold text-slate-700">
+                                <td className="px-3.5 py-3 font-semibold text-slate-700">
                                   {formatRp(discAmt)}
                                 </td>
-                                <td className="px-3.5 py-3 text-right font-extrabold text-slate-900">
+                                <td className="px-3.5 py-3 font-extrabold text-slate-900">
                                   {formatRp(total)}
                                 </td>
                                 <td className="px-3.5 py-3 font-semibold text-slate-600">{metode}</td>

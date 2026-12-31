@@ -3,7 +3,13 @@
 import { Calendar } from "lucide-react";
 
 import { SlidingSegmentedControl } from "@/components/dashboard/DashboardMotion";
-import { rangeFromPreset, type DatePreset } from "@/lib/dashboard/client";
+import {
+  clampDateRangeMax2Years,
+  getTodayYmd,
+  getTwoYearsAgoYmd,
+  rangeFromPreset,
+  type DatePreset,
+} from "@/lib/dashboard/client";
 
 const PRESETS = [
   { id: "today", label: "Hari Ini" },
@@ -48,7 +54,12 @@ export default function DateRangeBar({
           type="date"
           aria-label="Tanggal mulai"
           value={startDate}
-          onChange={(e) => onChange({ preset: "custom", startDate: e.target.value, endDate })}
+          min={getTwoYearsAgoYmd()}
+          max={getTodayYmd()}
+          onChange={(e) => {
+            const clamped = clampDateRangeMax2Years(e.target.value, endDate, "start");
+            onChange({ preset: "custom", startDate: clamped.startDate, endDate: clamped.endDate });
+          }}
           className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-800 outline-none transition focus:border-brand focus:bg-white"
         />
         <span className="text-slate-400">–</span>
@@ -56,7 +67,12 @@ export default function DateRangeBar({
           type="date"
           aria-label="Tanggal selesai"
           value={endDate}
-          onChange={(e) => onChange({ preset: "custom", startDate, endDate: e.target.value })}
+          min={getTwoYearsAgoYmd()}
+          max={getTodayYmd()}
+          onChange={(e) => {
+            const clamped = clampDateRangeMax2Years(startDate, e.target.value, "end");
+            onChange({ preset: "custom", startDate: clamped.startDate, endDate: clamped.endDate });
+          }}
           className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-800 outline-none transition focus:border-brand focus:bg-white"
         />
       </div>

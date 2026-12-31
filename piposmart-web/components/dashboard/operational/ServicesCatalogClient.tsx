@@ -241,7 +241,7 @@ export default function ServicesCatalogClient() {
           type="button"
           onClick={() => setNonce((n) => n + 1)}
           aria-label="Muat ulang"
-          className="flex h-8.5 w-8.5 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
+          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
         </button>
@@ -268,7 +268,7 @@ export default function ServicesCatalogClient() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Cari di katalog..."
-            className="w-full rounded-xl border border-slate-200/90 bg-white py-1.5 pl-8 pr-3 text-xs shadow-2xs outline-none focus:border-brand"
+            className="w-full rounded-xl border border-slate-200/90 bg-white h-9 pl-8 pr-3 text-xs shadow-2xs outline-none focus:border-brand"
           />
         </div>
       </div>

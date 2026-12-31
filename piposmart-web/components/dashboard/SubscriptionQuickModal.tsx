@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 
 import { CardWatermark } from "@/components/dashboard/LaundryWatermark";
+import PaymentMethodLogo from "@/components/dashboard/PaymentMethodLogo";
 import {
   dashFetch,
   formatDateID,
@@ -987,7 +988,7 @@ function SubscriptionQuickModalBody({
               <div className="relative flex items-center justify-between gap-2 overflow-hidden rounded-xl bg-rose-50/80 p-4">
                 <CardWatermark
                   variant="wallet"
-                  className="pointer-events-none absolute -bottom-3 -right-3 h-20 w-20 text-brand opacity-[0.07]"
+                  className="pointer-events-none absolute top-1/2 right-2 h-16 w-16 -translate-y-1/2 text-brand opacity-[0.07]"
                 />
                 <div className="relative z-10">
                   <div className="text-[11px] font-semibold text-slate-600">
@@ -1039,12 +1040,15 @@ function SubscriptionQuickModalBody({
                           key={`${acc.bank}-${acc.number}`}
                           className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 p-3"
                         >
-                          <div>
-                            <div className="font-extrabold text-slate-900">{acc.bank}</div>
-                            <div className="font-mono text-sm font-bold text-slate-800">
-                              {acc.number}
+                          <div className="flex items-center gap-3">
+                            <PaymentMethodLogo name={acc.bank} size="md" />
+                            <div>
+                              <div className="font-extrabold text-slate-900">{acc.bank}</div>
+                              <div className="font-mono text-sm font-bold text-slate-800">
+                                {acc.number}
+                              </div>
+                              <div className="text-[11px] text-slate-500">a.n. {acc.name}</div>
                             </div>
-                            <div className="text-[11px] text-slate-500">a.n. {acc.name}</div>
                           </div>
                           <button
                             type="button"
@@ -1129,7 +1133,7 @@ function SubscriptionQuickModalBody({
                         ? "clock"
                         : "trophy"
                   }
-                  className="pointer-events-none absolute -bottom-3 -right-2 h-22 w-22 text-white opacity-[0.16]"
+                  className="pointer-events-none absolute top-1/2 right-2 h-18 w-18 -translate-y-1/2 text-white opacity-[0.16]"
                 />
                 <div className="relative z-10 min-w-0">
                   <div className="font-heading text-sm font-extrabold">{bannerTitle}</div>
@@ -1339,7 +1343,7 @@ function SubscriptionQuickModalBody({
               <div className="relative overflow-hidden rounded-2xl border border-slate-200/90 bg-slate-50/80 px-4 py-3.5 text-center">
                 <CardWatermark
                   variant="wallet"
-                  className="pointer-events-none absolute -bottom-3 -right-2 h-18 w-18 text-slate-900 opacity-[0.045]"
+                  className="pointer-events-none absolute top-1/2 right-2 h-15 w-15 -translate-y-1/2 text-slate-900 opacity-[0.045]"
                 />
                 <div className="relative z-10 text-[11px] font-bold text-slate-500">
                   Nominal Top Up Saldo Aplikasi

@@ -84,11 +84,67 @@ export function formatDateTimeID(iso?: string | null): string {
 
 export type DatePreset = "today" | "week" | "7d" | "30d" | "month" | "year" | "custom";
 
+/** Batas maksimum rentang filter tanggal di seluruh dashboard & laporan: 2 tahun (730 hari). */
+export const MAX_FILTER_RANGE_DAYS = 730;
+
 export function toYmd(d: Date): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
+}
+
+export function getTodayYmd(): string {
+  return toYmd(new Date());
+}
+
+export function getTwoYearsAgoYmd(): string {
+  const d = new Date();
+  d.setFullYear(d.getFullYear() - 2);
+  return toYmd(d);
+}
+
+/**
+ * Menjaga rentang tanggal selalu valid:
+ * - tidak lebih lama dari 2 tahun sebelum hari ini
+ * - tidak melewati hari ini
+ * - selisih startDate..endDate maksimum 730 hari (2 tahun)
+ */
+export function clampDateRangeMax2Years(
+  rawStart: string,
+  rawEnd: string,
+  changed: "start" | "end" = "end",
+): { startDate: string; endDate: string } {
+  const today = getTodayYmd();
+  const minAllowed = getTwoYearsAgoYmd();
+
+  let s = rawStart || today;
+  let e = rawEnd || today;
+
+  if (s < minAllowed) s = minAllowed;
+  if (s > today) s = today;
+  if (e < minAllowed) e = minAllowed;
+  if (e > today) e = today;
+
+  if (s > e) {
+    if (changed === "start") e = s;
+    else s = e;
+  }
+
+  const sMs = Date.parse(`${s}T00:00:00`);
+  const eMs = Date.parse(`${e}T00:00:00`);
+  const maxMs = MAX_FILTER_RANGE_DAYS * 24 * 60 * 60 * 1000;
+  if (Number.isFinite(sMs) && Number.isFinite(eMs) && eMs - sMs > maxMs) {
+    if (changed === "start") {
+      const nextEnd = new Date(sMs + maxMs);
+      e = toYmd(nextEnd) > today ? today : toYmd(nextEnd);
+    } else {
+      const nextStart = new Date(eMs - maxMs);
+      s = toYmd(nextStart) < minAllowed ? minAllowed : toYmd(nextStart);
+    }
+  }
+
+  return { startDate: s, endDate: e };
 }
 
 export function rangeFromPreset(preset: DatePreset): { startDate: string; endDate: string } {

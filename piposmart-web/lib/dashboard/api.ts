@@ -154,6 +154,16 @@ export async function pipoApiFetch(
   return { ok: res.ok, status: res.status, rawText, json };
 }
 
+// Sama seperti ApiClient.resolveUploadUrl di app mobile.
+function resolveUploadUrl(value: unknown, apiEnv: ApiEnv): string | undefined {
+  const path = typeof value === "string" ? value.trim() : "";
+  if (!path) return undefined;
+  if (/^https?:\/\//i.test(path)) return path;
+  const base = pipoApiBaseUrl(apiEnv);
+  if (path.startsWith("/")) return `${base}${path}`;
+  return path.startsWith("uploads/") ? `${base}/${path}` : `${base}/uploads/${path}`;
+}
+
 export async function getDashboardAuthContext(): Promise<{
   user: DashboardUser;
   outlets: ReturnType<typeof normalizeOutlet>[];
@@ -208,7 +218,7 @@ export async function getDashboardAuthContext(): Promise<{
     name: String(rawUser.usr_nama ?? rawUser.pg_nama ?? rawUser.nama ?? "Pengguna"),
     email: String(rawUser.usr_email ?? rawUser.pg_email ?? rawUser.email ?? ""),
     phone: String(rawUser.usr_nohp ?? rawUser.pg_nohp ?? rawUser.no_hp ?? ""),
-    photo: typeof rawUser.usr_foto === "string" ? rawUser.usr_foto : undefined,
+    photo: resolveUploadUrl(rawUser.usr_foto, apiEnv),
     roleName:
       (claims.actor_type ?? (rawUser.pg_id ? "pegawai" : "user")) === "user"
         ? "Owner"

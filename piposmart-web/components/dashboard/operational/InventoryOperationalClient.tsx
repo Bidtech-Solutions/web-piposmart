@@ -1,247 +1,511 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import {
-  AlertTriangle,
-  ArrowRight,
-  CheckCircle2,
-  Package,
-  RefreshCw,
-  Search,
-  Tag,
-} from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { CalendarDays, History, RefreshCw, Search } from "lucide-react";
 
 import { AnalyticsSkeleton } from "@/components/dashboard/charts/AnalyticsSkeleton";
+import ExportMenuButton from "@/components/dashboard/charts/ExportMenuButton";
+import { useDashboard } from "@/components/dashboard/DashboardContext";
+import { MotionSection, SlidingSegmentedControl } from "@/components/dashboard/DashboardMotion";
 import {
-  MotionCard,
-  MotionSection,
-  SlidingSegmentedControl,
-} from "@/components/dashboard/DashboardMotion";
-import {
+  clampDateRangeMax2Years,
   dashFetch,
   extractList,
+  formatDateID,
   formatDateTimeID,
   formatNumber,
+  formatRp,
+  getTodayYmd,
+  getTwoYearsAgoYmd,
   pickNumber,
   pickString,
+  rangeFromPreset,
+  type DatePreset,
 } from "@/lib/dashboard/client";
+import type { ExportReportPayload } from "@/lib/dashboard/report-export";
 
 const CARD_SHADOW_CLS =
   "shadow-[0_2px_10px_-3px_rgba(15,23,42,0.08),0_4px_14px_-6px_rgba(15,23,42,0.06)]";
+
+type Section = "stok" | "riwayat" | "penyesuaian" | "analitik";
+
+const SECTIONS = [
+  { id: "stok", label: "Stok Barang" },
+  { id: "riwayat", label: "Riwayat Stok" },
+  { id: "penyesuaian", label: "Penyesuaian" },
+  { id: "analitik", label: "Analitik" },
+] as const;
+
+const PERIOD_PRESETS = [
+  { id: "today", label: "Hari Ini" },
+  { id: "week", label: "Minggu Ini" },
+  { id: "month", label: "Bulan Ini" },
+  { id: "year", label: "Tahun Ini" },
+  { id: "custom", label: "Rentang Tanggal" },
+] as const;
+
+type MovementFilter = "" | "in" | "out" | "adjust";
+
+const MOVEMENT_TABS = [
+  { id: "", label: "Semua" },
+  { id: "in", label: "Stok Masuk" },
+  { id: "out", label: "Stok Keluar" },
+  { id: "adjust", label: "Penyesuaian" },
+] as const;
+
+const MOVEMENT_LABEL: Record<string, string> = {
+  initial: "Stok Awal",
+  in: "Stok Masuk",
+  out: "Stok Keluar",
+  set: "Penyesuaian",
+  opname: "Penyesuaian",
+};
+
+function movementGroup(type: string): MovementFilter {
+  if (type === "in" || type === "initial") return "in";
+  return type === "out" ? "out" : "adjust";
+}
 
 type InvItem = {
   id: string;
   name: string;
   categoryName: string;
+  iconKey: string;
   stock: number;
   unit: string;
   minimumStock: number;
-  supplier: string;
-  picName: string;
+  updatedAt: string;
 };
 
-type InvMovement = {
-  id: string;
-  itemName: string;
-  type: string;
-  quantity: number;
-  stockBefore: number;
-  stockAfter: number;
-  note: string;
-  actorName: string;
-  createdAt: string;
+type Row = Record<string, unknown>;
+
+type StockStatus = "out" | "low" | "safe";
+
+const toItem = (r: Row, i: number): InvItem => ({
+  id: pickString(r, ["id"], `inv-${i}`),
+  name: pickString(r, ["name", "nama"], `Barang ${i + 1}`),
+  categoryName: pickString(r, ["category_name"], "Umum"),
+  iconKey: pickString(r, ["category_icon_key"], ""),
+  stock: pickNumber(r, ["stock"]),
+  unit: pickString(r, ["unit"], "Unit"),
+  minimumStock: pickNumber(r, ["minimum_stock"]),
+  updatedAt: pickString(r, ["updated_at"], ""),
+});
+
+// Aturan status sama dengan app mobile.
+const statusOf = (it: InvItem): StockStatus =>
+  it.stock <= 0 ? "out" : it.stock <= it.minimumStock ? "low" : "safe";
+
+const STATUS_PILL: Record<StockStatus, string> = {
+  out: "bg-rose-100 text-brand",
+  low: "bg-orange-100 text-orange-700",
+  safe: "bg-emerald-100 text-emerald-700",
 };
 
-type InvCategory = { id: string; name: string };
+// Ikon kategori disalin dari aset app mobile.
+function categoryIcon(it: InvItem): string {
+  if (/^category_icon_\d+\.webp$/.test(it.iconKey) && it.iconKey !== "category_icon_22.webp") {
+    return `/images/inventory/${it.iconKey}`;
+  }
+  const name = it.categoryName.toLowerCase();
+  if (name.includes("packag") || name.includes("kemasan")) return "/images/inventory/packaging.webp";
+  if (name.includes("pewangi") || name.includes("pelembut") || name.includes("parfum")) {
+    return "/images/inventory/pewangi.webp";
+  }
+  if (name.includes("perlengkapan")) return "/images/inventory/perlengkapan.webp";
+  return "/images/inventory/bahan.webp";
+}
 
+// Stok bisa pecahan (mis. 2,5 liter), jadi tidak dibulatkan.
+const qty = (n: number) => n.toLocaleString("id-ID", { maximumFractionDigits: 3 });
+
+type Cell = string | { text: string; cls: string };
+type ReportTable = { title?: string; headers: string[]; rows: Cell[][]; empty: string };
+
+const cellText = (c: Cell) => (typeof c === "string" ? c : c.text);
+
+function TableCard({ table }: { table: ReportTable }) {
+  return (
+    <section className={`overflow-hidden rounded-2xl border border-slate-200/85 bg-white ${CARD_SHADOW_CLS}`}>
+      {table.title && (
+        <h2 className="border-b border-slate-100 px-4 py-3 font-heading text-sm font-extrabold text-slate-900">{table.title}</h2>
+      )}
+      {table.rows.length === 0 ? (
+        <div className="p-10 text-center text-xs font-medium text-slate-500">{table.empty}</div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-slate-100 bg-slate-50/80 text-slate-600">
+              <tr>
+                {table.headers.map((h) => (
+                  <th key={h} className="px-4 py-3 font-bold">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 tabular-nums">
+              {table.rows.map((row, i) => (
+                <tr key={i} className="dash-row-hover">
+                  {row.map((c, j) => (
+                    <td
+                      key={j}
+                      className={`px-4 py-3 ${typeof c === "string" ? (j === 0 ? "font-bold text-slate-900" : "font-medium text-slate-600") : `font-bold ${c.cls}`}`}
+                    >
+                      {cellText(c)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function StatCard({ label, value, tone = "text-slate-900" }: { label: string; value: string; tone?: string }) {
+  return (
+    <div className={`rounded-2xl border border-slate-200/85 bg-white p-4 ${CARD_SHADOW_CLS}`}>
+      <div className="text-xs font-semibold text-slate-500">{label}</div>
+      <div className={`mt-1 font-heading text-xl font-extrabold tabular-nums ${tone}`}>{value}</div>
+    </div>
+  );
+}
+
+function movementTable(rows: Row[], filter: MovementFilter, q: string): ReportTable {
+  return {
+    headers: ["Barang", "Jenis", "Jumlah", "Perubahan Stok", "Keterangan", "Oleh", "Tanggal"],
+    empty: "Belum ada riwayat stok pada periode ini.",
+    rows: rows
+      .filter((r) => !filter || movementGroup(pickString(r, ["type"], "").toLowerCase()) === filter)
+      .filter((r) => `${pickString(r, ["item_name"], "")} ${pickString(r, ["note"], "")}`.toLowerCase().includes(q))
+      .map((r) => {
+        const type = pickString(r, ["type"], "").toLowerCase();
+        const before = pickNumber(r, ["stock_before"]);
+        const after = pickNumber(r, ["stock_after"]);
+        const created = pickString(r, ["created_at"], "");
+        return [
+          pickString(r, ["item_name"], "Barang"),
+          MOVEMENT_LABEL[type] ?? type,
+          {
+            text: `${after >= before ? "+" : "-"}${qty(Math.abs(after - before))} ${pickString(r, ["item_unit", "unit"], "")}`.trim(),
+            cls: after >= before ? "text-emerald-600" : "text-brand",
+          },
+          `${qty(before)} → ${qty(after)}`,
+          pickString(r, ["note"], "—"),
+          pickString(r, ["actor_name"], "Sistem"),
+          created ? formatDateTimeID(created) : "—",
+        ];
+      }),
+  };
+}
+
+function adjustmentTable(rows: Row[], start: string, end: string, q: string): ReportTable {
+  return {
+    headers: ["Referensi", "Alasan", "Diperiksa", "Disesuaikan", "Perubahan", "Oleh", "Tanggal"],
+    empty: "Belum ada penyesuaian stok pada periode ini.",
+    rows: rows
+      .map((r) => {
+        const created = pickString(r, ["created_at"], "");
+        const changes = extractList<Row>(r.items)
+          .map(
+            (d) =>
+              `${pickString(d, ["item_name"], "Barang")}: ${qty(pickNumber(d, ["stock_before"]))} → ${qty(pickNumber(d, ["stock_after"]))}`,
+          )
+          .join(", ");
+        return {
+          day: created ? new Date(created).toLocaleDateString("en-CA") : "",
+          cells: [
+            pickString(r, ["reference"], "—"),
+            pickString(r, ["default_reason"], "—"),
+            `${formatNumber(pickNumber(r, ["inspected_count"]))} barang`,
+            `${formatNumber(pickNumber(r, ["adjusted_count"]))} barang`,
+            changes || "—",
+            pickString(r, ["actor_name"], "Sistem"),
+            created ? formatDateTimeID(created) : "—",
+          ],
+        };
+      })
+      // API penyesuaian tidak punya filter tanggal, jadi disaring di sini.
+      .filter((r) => r.day >= start && r.day <= end)
+      .map((r) => r.cells)
+      .filter((cells) => cells.join(" ").toLowerCase().includes(q)),
+  };
+}
+
+function analyticsTables(root: Row): ReportTable[] {
+  return [
+    {
+      title: "Barang Paling Sering Dipakai",
+      headers: ["Barang", "Kategori", "Dipakai", "Jumlah Keluar"],
+      empty: "Belum ada pemakaian stok pada periode ini.",
+      rows: extractList<Row>(root.top_items).map((r) => [
+        pickString(r, ["item_name"], "Barang"),
+        pickString(r, ["category_name"], "—"),
+        `${formatNumber(pickNumber(r, ["outgoing_count"]))} kali`,
+        `${qty(pickNumber(r, ["outgoing_quantity"]))} ${pickString(r, ["unit"], "")}`,
+      ]),
+    },
+    {
+      title: "Aktivitas per Kategori dan Satuan",
+      headers: ["Kategori", "Satuan", "Aktivitas", "Masuk", "Keluar"],
+      empty: "Belum ada aktivitas pada periode ini.",
+      rows: extractList<Row>(root.category_units).map((r) => [
+        pickString(r, ["category_name"], "—"),
+        pickString(r, ["unit"], "—"),
+        formatNumber(pickNumber(r, ["activity_count"])),
+        qty(pickNumber(r, ["incoming_quantity"])),
+        qty(pickNumber(r, ["outgoing_quantity"])),
+      ]),
+    },
+  ];
+}
+
+/** Inventory di web hanya laporan (baca saja); perubahan stok dilakukan di app mobile. */
 export default function InventoryOperationalClient() {
-  const [tab, setTab] = useState<"items" | "movements" | "categories">("items");
+  const { activeOutlet } = useDashboard();
+  const initialRange = rangeFromPreset("month");
+  const [section, setSection] = useState<Section>("stok");
+  const [preset, setPreset] = useState<DatePreset>("month");
+  const [startDate, setStartDate] = useState(initialRange.startDate);
+  const [endDate, setEndDate] = useState(initialRange.endDate);
   const [search, setSearch] = useState("");
-  const [onlyCritical, setOnlyCritical] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [status, setStatus] = useState<"" | StockStatus>("");
+  const [movementType, setMovementType] = useState<MovementFilter>("");
+  const [loaded, setLoaded] = useState<{ path: string; data: unknown } | null>(null);
   const [error, setError] = useState("");
   const [nonce, setNonce] = useState(0);
 
-  const [items, setItems] = useState<InvItem[]>([]);
-  const [movements, setMovements] = useState<InvMovement[]>([]);
-  const [categories, setCategories] = useState<InvCategory[]>([]);
+  const range = `start_date=${startDate}&end_date=${endDate}`;
+  const path = {
+    stok: "inventory/items",
+    riwayat: `inventory/movements?${range}&limit=300`,
+    penyesuaian: "inventory/stock-adjustments",
+    analitik: `inventory/analytics?${range}`,
+  }[section];
 
   useEffect(() => {
     let alive = true;
     async function load() {
-      setLoading(true);
+      setLoaded(null);
       setError("");
       try {
-        const [itemRes, movRes, catRes] = await Promise.all([
-          dashFetch<unknown>("inventory/items"),
-          dashFetch<unknown>("inventory/movements?page=1&limit=100").catch(() => null),
-          dashFetch<unknown>("inventory/categories").catch(() => null),
-        ]);
-        if (!alive) return;
-
-        setItems(
-          extractList<Record<string, unknown>>(itemRes).map((r, i) => ({
-            id: pickString(r, ["id", "ii_id"], `inv-${i}`),
-            name: pickString(r, ["name", "nama", "inv_nama"], `Barang ${i + 1}`),
-            categoryName: pickString(r, ["category_name", "kategori_nama"], "Umum"),
-            stock: pickNumber(r, ["stock", "current_stock", "stok"]),
-            unit: pickString(r, ["unit", "unit_name", "satuan"], "Unit"),
-            minimumStock: pickNumber(r, ["minimum_stock", "min_stock", "stok_min"]),
-            supplier: pickString(r, ["supplier"], ""),
-            picName: pickString(r, ["pic_name"], ""),
-          })),
-        );
-
-        setMovements(
-          extractList<Record<string, unknown>>(movRes).map((m, i) => ({
-            id: pickString(m, ["id", "ism_id"], `mov-${i}`),
-            itemName: pickString(m, ["item_name", "nama_barang"], "Barang"),
-            type: pickString(m, ["type", "movement_type", "jenis"], "—"),
-            quantity: pickNumber(m, ["quantity", "qty", "delta"]),
-            stockBefore: pickNumber(m, ["stock_before"]),
-            stockAfter: pickNumber(m, ["stock_after"]),
-            note: pickString(m, ["note", "notes", "keterangan"], "—"),
-            actorName: pickString(m, ["actor_name"], "Sistem"),
-            createdAt: pickString(m, ["created_at", "tanggal"], ""),
-          })),
-        );
-
-        setCategories(
-          extractList<Record<string, unknown>>(catRes).map((c, i) => ({
-            id: pickString(c, ["id", "ic_id"], `cat-${i}`),
-            name: pickString(c, ["name", "nama"], `Kategori ${i + 1}`),
-          })),
-        );
+        const data = await dashFetch<unknown>(path);
+        if (alive) setLoaded({ path, data });
       } catch (err) {
-        if (alive) {
-          setError(err instanceof Error ? err.message : "Gagal memuat data stok bahan.");
-        }
-      } finally {
-        if (alive) setLoading(false);
+        if (alive) setError(err instanceof Error ? err.message : "Gagal memuat data inventory.");
       }
     }
     void load();
     return () => {
       alive = false;
     };
-  }, [nonce]);
+  }, [path, nonce]);
 
-  const criticalCount = useMemo(
-    () => items.filter((it) => it.minimumStock > 0 && it.stock <= it.minimumStock).length,
-    [items],
+  // Data dari tab sebelumnya tidak dipakai selagi tab baru dimuat.
+  const ready = loaded?.path === path;
+  const loading = !ready && !error;
+  const data = ready ? loaded.data : null;
+  const q = search.trim().toLowerCase();
+
+  const items = useMemo(() => (section === "stok" ? extractList<Row>(data).map(toItem) : []), [data, section]);
+  const visible = items.filter(
+    (it) => (!status || statusOf(it) === status) && `${it.name} ${it.categoryName}`.toLowerCase().includes(q),
   );
-  const safeCount = items.length - criticalCount;
+  const count = (s: StockStatus) => items.filter((it) => statusOf(it) === s).length;
+  const chips: { id: "" | StockStatus; label: string; total: number }[] = [
+    { id: "", label: "Semua", total: items.length },
+    { id: "out", label: "Habis", total: count("out") },
+    { id: "low", label: "Hampir Habis", total: count("low") },
+    { id: "safe", label: "Aman", total: count("safe") },
+  ];
 
-  const filteredItems = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return items.filter((it) => {
-      if (onlyCritical && !(it.minimumStock > 0 && it.stock <= it.minimumStock)) return false;
-      if (!q) return true;
-      return `${it.name} ${it.categoryName} ${it.supplier}`.toLowerCase().includes(q);
-    });
-  }, [items, search, onlyCritical]);
+  const analytics = (section === "analitik" ? (data ?? {}) : {}) as Row;
+  const tables: ReportTable[] =
+    section === "riwayat"
+      ? [movementTable(extractList<Row>(data), movementType, q)]
+      : section === "penyesuaian"
+        ? [adjustmentTable(extractList<Row>(data), startDate, endDate, q)]
+        : section === "analitik"
+          ? analyticsTables(analytics)
+          : [];
+
+  const sum = (analytics.summary ?? {}) as Row;
+  const stats =
+    section === "analitik"
+      ? [
+          { label: "Stok Masuk", value: formatNumber(pickNumber(sum, ["incoming"])), tone: "text-emerald-600" },
+          { label: "Pemakaian", value: formatNumber(pickNumber(sum, ["outgoing"])), tone: "text-brand" },
+          { label: "Penyesuaian", value: formatNumber(pickNumber(sum, ["adjustments"])) },
+          { label: "Pembelian Stok", value: formatRp(pickNumber(sum, ["purchase_total"])) },
+          { label: "Estimasi Nilai Stok", value: formatRp(pickNumber(analytics, ["inventory_value"])) },
+        ]
+      : [];
+
+  const periodeLabel =
+    startDate === endDate ? formatDateID(startDate) : `${formatDateID(startDate)} - ${formatDateID(endDate)}`;
+  const sectionLabel = SECTIONS.find((s) => s.id === section)?.label ?? "Inventory";
+  const isStok = section === "stok";
+  const stokTable: ReportTable = {
+    headers: ["Barang", "Kategori", "Stok", "Stok Minimum", "Status", "Diperbarui"],
+    empty: "",
+    rows: visible.map((it) => [
+      it.name,
+      it.categoryName,
+      `${qty(it.stock)} ${it.unit}`,
+      `${qty(it.minimumStock)} ${it.unit}`,
+      { out: "Habis", low: "Hampir Habis", safe: "Aman" }[statusOf(it)],
+      it.updatedAt ? formatDateTimeID(it.updatedAt) : "—",
+    ]),
+  };
+  const [mainTable, ...extraTables] = isStok ? [stokTable] : tables;
+  const exportPayload: ExportReportPayload = {
+    filename: `piposmart-inventory-${section}-${isStok ? getTodayYmd() : `${startDate}_${endDate}`}`,
+    title: `Laporan Inventory - ${sectionLabel}`,
+    outletName: activeOutlet?.name,
+    periodLabel: isStok ? formatDateID(getTodayYmd()) : periodeLabel,
+    tableTitle: mainTable.title ?? sectionLabel,
+    summary: isStok
+      ? chips.map((c) => ({ label: c.id ? c.label : "Total Barang", value: formatNumber(c.total) }))
+      : stats.map(({ label, value }) => ({ label, value })),
+    headers: mainTable.headers,
+    rows: mainTable.rows.map((r) => r.map(cellText)),
+    leftAlignedColumns: mainTable.headers.map((_, i) => i),
+    extraTables: extraTables.map((t) => ({
+      title: t.title ?? "",
+      headers: t.headers,
+      rows: t.rows.map((r) => r.map(cellText)),
+      leftAlignedColumns: t.headers.map((_, i) => i),
+      emptyText: t.empty,
+    })),
+  };
+
+  const dateInput = (label: string, value: string, side: "start" | "end"): ReactNode => (
+    <input
+      type="date"
+      aria-label={label}
+      value={value}
+      min={getTwoYearsAgoYmd()}
+      max={getTodayYmd()}
+      onChange={(e) => {
+        const next =
+          side === "start"
+            ? clampDateRangeMax2Years(e.target.value, endDate, "start")
+            : clampDateRangeMax2Years(startDate, e.target.value, "end");
+        setStartDate(next.startDate);
+        setEndDate(next.endDate);
+      }}
+      className="bg-transparent font-semibold text-slate-800 outline-none"
+    />
+  );
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">
-            Stok Bahan (Inventory)
-          </h1>
-          <p className="text-xs font-medium text-slate-500">
-            Pantau stok deterjen, parfum, kemasan, barang kritis, serta riwayat keluar/masuk stok.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setNonce((n) => n + 1)}
-          aria-label="Muat ulang"
-          className="flex h-8.5 w-8.5 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-        </button>
-      </div>
-
-      {/* KPI Cards */}
-      <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-        <MotionCard index={0}>
-          <div className={`dash-card-interactive rounded-2xl border border-slate-200/85 bg-white p-4.5 ${CARD_SHADOW_CLS}`}>
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-              <Package className="h-4.5 w-4.5" />
-            </span>
-            <div className="mt-3 text-xs font-semibold text-slate-500">Total Barang</div>
-            <div className="mt-0.5 font-heading text-2xl font-extrabold tabular-nums text-slate-900">
-              {formatNumber(items.length)} item
-            </div>
-          </div>
-        </MotionCard>
-
-        <MotionCard index={1}>
-          <div className={`dash-card-interactive rounded-2xl border border-slate-200/85 bg-white p-4.5 ${CARD_SHADOW_CLS}`}>
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-              <CheckCircle2 className="h-4.5 w-4.5" />
-            </span>
-            <div className="mt-3 text-xs font-semibold text-slate-500">Stok Aman</div>
-            <div className="mt-0.5 font-heading text-2xl font-extrabold tabular-nums text-emerald-600">
-              {formatNumber(safeCount)} item
-            </div>
-          </div>
-        </MotionCard>
-
-        <MotionCard index={2}>
-          <div
-            className={`dash-card-interactive rounded-2xl border p-4.5 ${CARD_SHADOW_CLS} ${
-              criticalCount > 0 ? "border-rose-200 bg-rose-50/40" : "border-slate-200/85 bg-white"
-            }`}
+        <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">Inventory</h1>
+        <div className="flex items-center gap-2">
+          <ExportMenuButton payload={exportPayload} disabled={!ready} />
+          <button
+            type="button"
+            onClick={() => setNonce((n) => n + 1)}
+            aria-label="Muat ulang"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-100/80 text-brand">
-              <AlertTriangle className="h-4.5 w-4.5" />
-            </span>
-            <div className="mt-3 text-xs font-semibold text-slate-500">Stok Kritis</div>
-            <div className="mt-0.5 font-heading text-2xl font-extrabold tabular-nums text-brand">
-              {formatNumber(criticalCount)} item
-            </div>
-          </div>
-        </MotionCard>
-      </section>
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+          </button>
+        </div>
+      </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <SlidingSegmentedControl
-          layoutId="inv-op-tab"
+          layoutId="inventory-section"
           variant="white"
-          options={[
-            { id: "items", label: "Daftar Barang" },
-            { id: "movements", label: "Riwayat Pergerakan" },
-            { id: "categories", label: "Kategori" },
-          ]}
-          value={tab}
-          onChange={setTab}
+          options={SECTIONS}
+          value={section}
+          onChange={(next) => {
+            setSection(next);
+            setSearch("");
+          }}
         />
-
-        {tab === "items" && (
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 shadow-2xs">
-              <input
-                type="checkbox"
-                checked={onlyCritical}
-                onChange={(e) => setOnlyCritical(e.target.checked)}
-                className="accent-brand"
-              />
-              <span>Hanya Stok Kritis</span>
-            </label>
-            <div className="relative min-w-[200px] sm:w-56">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Cari barang..."
-                className="w-full rounded-xl border border-slate-200/90 bg-white py-1.5 pl-8 pr-3 text-xs shadow-2xs outline-none focus:border-brand"
-              />
-            </div>
+        {section !== "analitik" && (
+          <div className="relative min-w-[220px] sm:w-72">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={isStok ? "Cari item" : "Cari nama barang atau keterangan"}
+              className="h-9 w-full rounded-xl border border-slate-200/90 bg-white pl-8 pr-3 text-xs shadow-2xs outline-none focus:border-brand"
+            />
           </div>
         )}
       </div>
+
+      {isStok ? (
+        <div className="flex flex-wrap gap-2">
+          {chips.map((chip) => {
+            const selected = status === chip.id;
+            return (
+              <button
+                key={chip.label}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setStatus(chip.id)}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs shadow-2xs transition ${
+                  selected ? "bg-brand font-bold text-white" : "bg-white font-medium text-slate-700 hover:text-brand"
+                }`}
+              >
+                {chip.label}
+                <span
+                  className={`min-w-5 rounded-full px-1.5 text-[10px] font-bold ${
+                    selected ? "bg-white text-brand" : "bg-slate-100 text-slate-500"
+                  }`}
+                >
+                  {chip.total}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <SlidingSegmentedControl
+            layoutId="inventory-period"
+            variant="brand"
+            options={PERIOD_PRESETS}
+            value={preset}
+            onChange={(next) => {
+              setPreset(next);
+              if (next !== "custom") {
+                const r = rangeFromPreset(next);
+                setStartDate(r.startDate);
+                setEndDate(r.endDate);
+              }
+            }}
+          />
+          <span className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200/85 bg-white px-3 text-xs font-bold text-slate-700 shadow-2xs">
+            <CalendarDays className="h-3.5 w-3.5 text-brand" />
+            {preset === "custom" ? (
+              <>
+                {dateInput("Tanggal mulai", startDate, "start")}
+                <span className="text-slate-400">–</span>
+                {dateInput("Tanggal selesai", endDate, "end")}
+              </>
+            ) : (
+              periodeLabel
+            )}
+          </span>
+          {section === "riwayat" && (
+            <SlidingSegmentedControl
+              layoutId="inventory-movement"
+              variant="white"
+              options={MOVEMENT_TABS}
+              value={movementType}
+              onChange={setMovementType}
+            />
+          )}
+        </div>
+      )}
 
       {error && (
         <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800">
@@ -249,149 +513,57 @@ export default function InventoryOperationalClient() {
         </div>
       )}
 
-      {loading ? (
-        <AnalyticsSkeleton cards={0} withTable />
-      ) : tab === "items" ? (
-        <MotionSection>
-          <section className={`overflow-hidden rounded-2xl border border-slate-200/85 bg-white ${CARD_SHADOW_CLS}`}>
-            {filteredItems.length === 0 ? (
-              <div className="p-10 text-center text-xs font-medium text-slate-500">
-                Belum ada barang stok yang cocok.
+      {loading && <AnalyticsSkeleton cards={3} withChart={false} withTable={!isStok} />}
+
+      {ready && isStok && (
+          <MotionSection>
+            {visible.length === 0 ? (
+              <div className={`rounded-2xl border border-slate-200/85 bg-white p-10 text-center text-xs font-medium text-slate-500 ${CARD_SHADOW_CLS}`}>
+                {items.length === 0 ? "Belum ada barang inventory." : "Barang tidak ditemukan."}
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-100 bg-slate-50/80 text-slate-600">
-                    <tr>
-                      <th className="px-4 py-3 font-bold">Nama Barang</th>
-                      <th className="px-4 py-3 font-bold">Kategori</th>
-                      <th className="px-4 py-3 text-right font-bold">Stok Saat Ini</th>
-                      <th className="px-4 py-3 text-right font-bold">Stok Min.</th>
-                      <th className="px-4 py-3 font-bold">Supplier</th>
-                      <th className="px-4 py-3 font-bold">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 tabular-nums">
-                    {filteredItems.map((it) => {
-                      const isCritical = it.minimumStock > 0 && it.stock <= it.minimumStock;
-                      return (
-                        <tr
-                          key={it.id}
-                          className={`dash-row-hover ${isCritical ? "bg-rose-50/35" : ""}`}
-                        >
-                          <td className="px-4 py-3">
-                            <div className="font-bold text-slate-900">{it.name}</div>
-                            {it.picName && (
-                              <div className="text-[10.5px] font-medium text-slate-400">
-                                PIC: {it.picName}
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-4 py-3 font-medium text-slate-600">{it.categoryName}</td>
-                          <td
-                            className={`px-4 py-3 text-right font-extrabold ${
-                              isCritical ? "text-brand" : "text-slate-900"
-                            }`}
-                          >
-                            {formatNumber(it.stock)} {it.unit}
-                          </td>
-                          <td className="px-4 py-3 text-right font-medium text-slate-500">
-                            {formatNumber(it.minimumStock)} {it.unit}
-                          </td>
-                          <td className="px-4 py-3 font-medium text-slate-500">
-                            {it.supplier || "—"}
-                          </td>
-                          <td className="px-4 py-3">
-                            <span
-                              className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                                isCritical
-                                  ? "bg-rose-100 text-brand"
-                                  : "bg-emerald-50 text-emerald-700"
-                              }`}
-                            >
-                              {isCritical ? "Kritis" : "Aman"}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                {visible.map((it) => (
+                  <li key={it.id} className={`rounded-2xl border border-slate-200/85 bg-white p-3.5 ${CARD_SHADOW_CLS}`}>
+                    <div className="flex items-center gap-3">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={categoryIcon(it)} alt="" className="h-14 w-14 shrink-0 rounded-xl object-contain" />
+                      <div className="min-w-0">
+                        <div className="truncate font-heading text-sm font-bold text-slate-900">{it.name}</div>
+                        <div className="truncate text-xs text-slate-500">{it.categoryName}</div>
+                      </div>
+                    </div>
+                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                      <span className="inline-flex min-w-0 items-center gap-1 text-[11px] text-slate-500">
+                        <History className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">
+                          {it.updatedAt ? `Diperbarui ${formatDateTimeID(it.updatedAt)}` : "—"}
+                        </span>
+                      </span>
+                      <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${STATUS_PILL[statusOf(it)]}`}>
+                        Stok {qty(it.stock)} {it.unit}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
             )}
-          </section>
-        </MotionSection>
-      ) : tab === "movements" ? (
-        <MotionSection>
-          <section className={`overflow-hidden rounded-2xl border border-slate-200/85 bg-white ${CARD_SHADOW_CLS}`}>
-            {movements.length === 0 ? (
-              <div className="p-10 text-center text-xs font-medium text-slate-500">
-                Belum ada riwayat pergerakan stok.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-100 bg-slate-50/80 text-slate-600">
-                    <tr>
-                      <th className="px-4 py-3 font-bold">Barang</th>
-                      <th className="px-4 py-3 font-bold">Jenis</th>
-                      <th className="px-4 py-3 text-right font-bold">Jumlah</th>
-                      <th className="px-4 py-3 font-bold">Perubahan Stok</th>
-                      <th className="px-4 py-3 font-bold">Catatan</th>
-                      <th className="px-4 py-3 font-bold">Oleh</th>
-                      <th className="px-4 py-3 font-bold">Tanggal</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 tabular-nums">
-                    {movements.map((m) => (
-                      <tr key={m.id} className="dash-row-hover">
-                        <td className="px-4 py-3 font-bold text-slate-900">{m.itemName}</td>
-                        <td className="px-4 py-3 font-semibold text-slate-600">{m.type}</td>
-                        <td
-                          className={`px-4 py-3 text-right font-extrabold ${
-                            m.quantity >= 0 ? "text-emerald-600" : "text-brand"
-                          }`}
-                        >
-                          {m.quantity > 0 ? `+${formatNumber(m.quantity)}` : formatNumber(m.quantity)}
-                        </td>
-                        <td className="px-4 py-3 font-medium text-slate-600">
-                          {m.stockBefore || m.stockAfter ? (
-                            <span className="inline-flex items-center gap-1">
-                              {formatNumber(m.stockBefore)}
-                              <ArrowRight className="h-3 w-3 text-slate-400" />
-                              <strong>{formatNumber(m.stockAfter)}</strong>
-                            </span>
-                          ) : (
-                            "—"
-                          )}
-                        </td>
-                        <td className="max-w-[200px] truncate px-4 py-3 text-slate-500">{m.note}</td>
-                        <td className="px-4 py-3 text-slate-500">{m.actorName}</td>
-                        <td className="px-4 py-3 text-slate-500">
-                          {m.createdAt ? formatDateTimeID(m.createdAt) : "—"}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-        </MotionSection>
-      ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {categories.map((c) => (
-            <div
-              key={c.id}
-              className={`dash-card-interactive flex items-center gap-3 rounded-2xl border border-slate-200/85 bg-white p-4 ${CARD_SHADOW_CLS}`}
-            >
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-                <Tag className="h-4 w-4" />
-              </span>
-              <div className="font-heading text-sm font-extrabold text-slate-900">{c.name}</div>
-            </div>
+          </MotionSection>
+      )}
+
+      {ready && !isStok && (
+        <MotionSection className="space-y-4">
+          {stats.length > 0 && (
+            <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+              {stats.map((s) => (
+                <StatCard key={s.label} {...s} />
+              ))}
+            </section>
+          )}
+          {tables.map((t, i) => (
+            <TableCard key={t.title ?? i} table={t} />
           ))}
-        </div>
+        </MotionSection>
       )}
     </div>
   );

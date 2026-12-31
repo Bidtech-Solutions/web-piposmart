@@ -40,6 +40,7 @@ const ALLOWED_AUTH_PREFIXES = [
   "discounts",
   "raks",
   "inventory",
+  "payment-methods",
   "employees",
   "roles",
   "subscriptions",
@@ -67,6 +68,11 @@ async function handleProxy(req: NextRequest, context: { params: Promise<{ path: 
     return NextResponse.json({ status: false, message: "Endpoint tidak diizinkan" }, { status: 404 });
   }
 
+  // Dashboard web hanya membaca daftar metode pembayaran; mengubahnya tetap di app.
+  if (relPath.startsWith("payment-methods") && req.method !== "GET") {
+    return NextResponse.json({ status: false, message: "Metode tidak diizinkan" }, { status: 405 });
+  }
+
   const publicRoute = isPublicEndpoint(relPath);
   const clientIP = extractClientIP((name) => req.headers.get(name));
   const ua = req.headers.get("user-agent") ?? "PiposmartWeb/1.0";
@@ -91,11 +97,16 @@ async function handleProxy(req: NextRequest, context: { params: Promise<{ path: 
         clearSessionCookieOnResponse(res);
         return res;
       }
+      let demoBody: Record<string, unknown> | undefined;
+      if (req.method !== "GET" && req.method !== "HEAD") {
+        demoBody = (await req.json().catch(() => undefined)) as Record<string, unknown> | undefined;
+      }
       const demoResp = handleDemoApiRequest({
         token: activeToken,
         method: req.method,
         relPath,
         searchParams: req.nextUrl.searchParams,
+        body: demoBody,
       });
       return NextResponse.json(demoResp.body, { status: demoResp.status });
     }

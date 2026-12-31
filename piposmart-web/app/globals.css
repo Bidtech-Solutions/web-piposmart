@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
   --background: #f7f8f9;
@@ -221,10 +222,17 @@ body {
 }
 
 .dash-canvas {
+  font-family: var(--font-inter), "Inter", system-ui, -apple-system, sans-serif;
+  letter-spacing: -0.012em;
   background-color: #f5f6fa;
   background-image:
     radial-gradient(680px circle at 10% -8%, rgba(229, 20, 24, 0.045), transparent 60%),
     radial-gradient(540px circle at 92% 0%, rgba(16, 185, 129, 0.03), transparent 55%);
+}
+
+.dash-canvas .font-heading {
+  font-family: var(--font-inter), "Inter", system-ui, -apple-system, sans-serif;
+  letter-spacing: -0.02em;
 }
 
 .dash-card-interactive {
@@ -421,4 +429,204 @@ body {
 
 .pipo-float-shadow {
   animation: pipo-shadow-pulse 4.2s ease-in-out infinite;
+}
+
+/* ============================================================================
+ * Website & Dashboard Dark Mode (`html.dark`)
+ * ============================================================================ */
+html.dark {
+  --background: #0b1120;
+  --foreground: #f1f5f9;
+}
+
+html.dark body {
+  background: #0b1120;
+  color: #f1f5f9;
+}
+
+html.dark .dash-canvas {
+  background-color: #0b1120;
+  background-image:
+    radial-gradient(680px circle at 10% -8%, rgba(229, 20, 24, 0.11), transparent 60%),
+    radial-gradient(540px circle at 92% 0%, rgba(16, 185, 129, 0.08), transparent 55%);
+  color: #f1f5f9;
+}
+
+/* Permukaan kartu, sidebar, header, modal, dan input dashboard dalam mode gelap */
+html.dark .dash-canvas .payment-logo-chip {
+  background-color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+}
+
+html.dark .dash-canvas .bg-white,
+html.dark .dash-canvas .bg-white\/95,
+html.dark .dash-canvas .bg-white\/90 {
+  background-color: #131c31 !important;
+}
+
+html.dark .dash-canvas .bg-slate-50,
+html.dark .dash-canvas .bg-slate-50\/70,
+html.dark .dash-canvas .bg-slate-50\/75,
+html.dark .dash-canvas .bg-slate-50\/80,
+html.dark .dash-canvas .bg-slate-50\/60,
+html.dark .dash-canvas .bg-slate-100,
+html.dark .dash-canvas .bg-slate-100\/80 {
+  background-color: #1a2640 !important;
+}
+
+html.dark .dash-canvas .bg-\[\#fef0f0\],
+html.dark .dash-canvas .bg-rose-50,
+html.dark .dash-canvas .bg-rose-50\/40,
+html.dark .dash-canvas .bg-rose-50\/45,
+html.dark .dash-canvas .bg-rose-50\/50,
+html.dark .dash-canvas .bg-rose-50\/55,
+html.dark .dash-canvas .bg-rose-50\/60,
+html.dark .dash-canvas .bg-rose-50\/70,
+html.dark .dash-canvas .bg-rose-50\/80 {
+  background-color: rgba(229, 20, 24, 0.15) !important;
+}
+
+html.dark .dash-canvas .bg-emerald-50,
+html.dark .dash-canvas .bg-emerald-50\/60,
+html.dark .dash-canvas .bg-emerald-50\/65 {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+}
+
+html.dark .dash-canvas .bg-blue-50,
+html.dark .dash-canvas .bg-blue-50\/70,
+html.dark .dash-canvas .bg-blue-50\/75 {
+  background-color: rgba(59, 130, 246, 0.15) !important;
+}
+
+html.dark .dash-canvas .bg-amber-50,
+html.dark .dash-canvas .bg-amber-50\/45,
+html.dark .dash-canvas .bg-amber-50\/55,
+html.dark .dash-canvas .bg-amber-50\/60,
+html.dark .dash-canvas .bg-amber-50\/70,
+html.dark .dash-canvas .bg-amber-50\/75,
+html.dark .dash-canvas .bg-amber-50\/80 {
+  background-color: rgba(245, 158, 11, 0.14) !important;
+}
+
+html.dark .dash-canvas .bg-sky-50,
+html.dark .dash-canvas .bg-violet-50,
+html.dark .dash-canvas .bg-cyan-50,
+html.dark .dash-canvas .bg-orange-50 {
+  background-color: rgba(148, 163, 184, 0.14) !important;
+}
+
+html.dark .dash-canvas .border-slate-100,
+html.dark .dash-canvas .border-slate-200,
+html.dark .dash-canvas .border-slate-200\/70,
+html.dark .dash-canvas .border-slate-200\/80,
+html.dark .dash-canvas .border-slate-200\/85,
+html.dark .dash-canvas .border-slate-200\/90,
+html.dark .dash-canvas .border-slate-300 {
+  border-color: #263554 !important;
+}
+
+html.dark .dash-canvas .divide-slate-100 > :not(:last-child),
+html.dark .dash-canvas .divide-slate-200 > :not(:last-child),
+html.dark .dash-canvas .divide-slate-200\/80 > :not(:last-child) {
+  border-color: #1f2d4a !important;
+}
+
+html.dark .dash-canvas .text-slate-900,
+html.dark .dash-canvas .text-slate-800 {
+  color: #f1f5f9 !important;
+}
+
+html.dark .dash-canvas .text-slate-700 {
+  color: #cbd5e1 !important;
+}
+
+html.dark .dash-canvas .text-slate-600,
+html.dark .dash-canvas .text-slate-500 {
+  color: #94a3b8 !important;
+}
+
+html.dark .dash-canvas .text-slate-400 {
+  color: #64748b !important;
+}
+
+html.dark .dash-canvas .dash-card-interactive {
+  box-shadow:
+    0 2px 8px -2px rgba(2, 6, 23, 0.45),
+    0 8px 20px -10px rgba(2, 6, 23, 0.55);
+}
+
+html.dark .dash-canvas .dash-card-interactive:hover {
+  background-color: #18233c !important;
+  border-color: rgba(229, 20, 24, 0.55) !important;
+}
+
+html.dark .dash-canvas .dash-row-hover:hover {
+  background-color: rgba(255, 255, 255, 0.04) !important;
+}
+
+html.dark .dash-canvas input,
+html.dark .dash-canvas select,
+html.dark .dash-canvas textarea {
+  color-scheme: dark;
+}
+
+/* Recharts dark mode contrast */
+html.dark .recharts-cartesian-grid line {
+  stroke: #263554 !important;
+}
+
+html.dark .recharts-text {
+  fill: #94a3b8 !important;
+}
+
+/* Halaman publik / marketing dalam mode gelap */
+html.dark .site-shell {
+  --ink: #f1f5f9;
+  color-scheme: dark;
+  background: #0b1120;
+  color: #f1f5f9;
+}
+
+html.dark .site-shell .next,
+html.dark .site-shell .page-main,
+html.dark .site-shell .fitur-main {
+  background-color: #0b1120;
+  color: #f1f5f9;
+}
+
+html.dark .site-shell .is-scrolled {
+  background-color: rgba(11, 17, 32, 0.92) !important;
+  border-color: rgba(51, 65, 85, 0.7) !important;
+  color: #f1f5f9 !important;
+}
+
+html.dark .site-shell .faq details {
+  background-color: #131c31;
+  border-color: #263554;
+  color: #e2e8f0;
+}
+
+html.dark .site-shell .bg-white,
+html.dark .site-shell .bg-white\/90,
+html.dark .site-shell .bg-white\/95 {
+  background-color: #131c31 !important;
+}
+
+html.dark .site-shell .text-slate-900,
+html.dark .site-shell .text-slate-800 {
+  color: #f1f5f9 !important;
+}
+
+html.dark .site-shell .text-slate-700,
+html.dark .site-shell .text-slate-600 {
+  color: #cbd5e1 !important;
+}
+
+html.dark .tiptap-content h2,
+html.dark .tiptap-content h3 {
+  color: #f8fafc;
+}
+
+html.dark .tiptap-content blockquote {
+  color: #cbd5e1;
 }
