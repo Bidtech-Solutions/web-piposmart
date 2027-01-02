@@ -1,15 +1,11 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  CalendarDays,
-  Check,
-  ChevronDown,
   MessageCircle,
   Receipt,
   RefreshCw,
-  RotateCcw,
   Search,
   TrendingUp,
   UserCheck,
@@ -19,6 +15,9 @@ import {
   X,
 } from "lucide-react";
 
+import { useFirstLoad } from "@/lib/dashboard/use-first-load";
+import { FilterBar, FilterReset, FilterSelect, PeriodFilter } from "@/components/dashboard/FilterBar";
+import PageHeader from "@/components/dashboard/PageHeader";
 import { AnalyticsSkeleton } from "@/components/dashboard/charts/AnalyticsSkeleton";
 import ExportMenuButton from "@/components/dashboard/charts/ExportMenuButton";
 import CustomerAvatar from "@/components/dashboard/CustomerAvatar";
@@ -30,15 +29,12 @@ import {
 } from "@/components/dashboard/DashboardMotion";
 import { CardWatermark } from "@/components/dashboard/LaundryWatermark";
 import {
-  clampDateRangeMax2Years,
   dashFetch,
   extractList,
   formatDateID,
   formatDateTimeID,
   formatNumber,
   formatRp,
-  getTodayYmd,
-  getTwoYearsAgoYmd,
   pickNumber,
   pickString,
   rangeFromPreset,
@@ -48,14 +44,6 @@ import type { ExportReportPayload } from "@/lib/dashboard/report-export";
 
 const CARD_SHADOW_CLS =
   "shadow-[0_2px_10px_-3px_rgba(15,23,42,0.08),0_4px_14px_-6px_rgba(15,23,42,0.06)]";
-
-const PERIOD_PRESETS = [
-  { id: "today", label: "Hari Ini" },
-  { id: "week", label: "Minggu Ini" },
-  { id: "month", label: "Bulan Ini" },
-  { id: "year", label: "Tahun Ini" },
-  { id: "custom", label: "Rentang Tanggal" },
-] as const;
 
 const PAYMENT_TABS = [
   { id: "", label: "Semua" },
@@ -146,143 +134,6 @@ function buildWaLink(nama: string, noHp: string): string {
   return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
 }
 
-function CustomerPickerPopover({
-  selected,
-  options,
-  onSelect,
-}: {
-  selected: CoverageRow | null;
-  options: CoverageRow[];
-  onSelect: (next: CoverageRow | null) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [q, setQ] = useState("");
-  const ref = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    function onOutside(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
-    }
-    document.addEventListener("mousedown", onOutside);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onOutside);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  const filtered = useMemo(() => {
-    const query = q.trim().toLowerCase();
-    if (!query) return options.slice(0, 60);
-    return options
-      .filter(
-        (c) =>
-          c.nama.toLowerCase().includes(query) ||
-          c.noHp.toLowerCase().includes(query) ||
-          c.kode.toLowerCase().includes(query),
-      )
-      .slice(0, 60);
-  }, [options, q]);
-
-  return (
-    <div ref={ref} className="relative inline-block">
-      <button
-        type="button"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border h-9 px-3 text-xs font-semibold transition ${
-          open || selected
-            ? "border-brand/45 bg-white text-slate-900 shadow-2xs ring-2 ring-brand/10"
-            : "border-slate-200/90 bg-white text-slate-700 shadow-2xs hover:border-slate-300"
-        }`}
-      >
-        <span className="font-medium text-slate-400">Pelanggan:</span>
-        <span className="max-w-[140px] truncate">{selected ? selected.nama : "Semua Pelanggan"}</span>
-        <ChevronDown
-          className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-200 ${
-            open ? "rotate-180 text-brand" : ""
-          }`}
-        />
-      </button>
-
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            role="listbox"
-            initial={{ opacity: 0, y: -6, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, scale: 0.98 }}
-            transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
-            className="absolute right-0 top-full z-40 mt-1.5 w-64 overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-2 shadow-xl shadow-slate-900/10"
-          >
-            <div className="relative mb-2">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-              <input
-                type="search"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Cari nama atau HP..."
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 h-9 pl-8 pr-2.5 text-xs outline-none focus:border-brand focus:bg-white"
-              />
-            </div>
-
-            <div className="dash-scroll max-h-56 space-y-0.5 overflow-y-auto">
-              <button
-                type="button"
-                role="option"
-                aria-selected={!selected}
-                onClick={() => {
-                  setOpen(false);
-                  onSelect(null);
-                }}
-                className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-xs ${
-                  !selected
-                    ? "bg-[#fef0f0] font-bold text-brand"
-                    : "font-semibold text-slate-700 hover:bg-rose-50/60"
-                }`}
-              >
-                <span>Semua Pelanggan</span>
-                {!selected && <Check className="h-3.5 w-3.5 text-brand" />}
-              </button>
-              {filtered.map((c) => {
-                const active = selected?.id === c.id;
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    role="option"
-                    aria-selected={active}
-                    onClick={() => {
-                      setOpen(false);
-                      onSelect(c);
-                    }}
-                    className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs ${
-                      active
-                        ? "bg-[#fef0f0] font-bold text-brand"
-                        : "font-semibold text-slate-700 hover:bg-rose-50/60"
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="truncate">{c.nama}</div>
-                      {c.noHp && <div className="text-[10.5px] font-normal text-slate-400">{c.noHp}</div>}
-                    </div>
-                    {active && <Check className="h-3.5 w-3.5 shrink-0 text-brand" />}
-                  </button>
-                );
-              })}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  );
-}
-
 export default function CustomerReportClient({
   reportSwitcher,
 }: {
@@ -307,6 +158,7 @@ export default function CustomerReportClient({
   const [coverageRaw, setCoverageRaw] = useState<Record<string, unknown> | null>(null);
   const [trxRaw, setTrxRaw] = useState<Record<string, unknown> | null>(null);
   const [loading, setLoading] = useState(true);
+  const firstLoad = useFirstLoad(loading);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -510,10 +362,9 @@ export default function CustomerReportClient({
         periodLabel: periodeLabel,
         filterLabel,
         summary: [
-          { label: "Total Penjualan", value: formatRp(totalPenjualan) },
           { label: "Jumlah Transaksi", value: `${formatNumber(jumlahTransaksi)}` },
+          { label: "Total Penjualan", value: formatRp(totalPenjualan) },
           { label: "Jumlah Transaksi Batal", value: `${formatNumber(jumlahBatal)}` },
-          { label: "Pelanggan Baru", value: `${formatNumber(parsed.newCustomersCount)} Orang` },
         ],
         tableTitle: "Ringkasan",
         tableSubtitle: "Ringkasan pelanggan dan kontribusi transaksi pada periode terpilih.",
@@ -522,6 +373,10 @@ export default function CustomerReportClient({
         rows: [
           ["Laki-laki / Perempuan", `${totalPria} (L) / ${totalWanita} (P)`],
           ["Baru Mendaftar", `${formatNumber(parsed.newCustomersCount)} Orang`],
+          [
+            "Rata-rata Transaksi per Pelanggan",
+            list.length > 0 ? (jumlahTransaksi / list.length).toFixed(1).replace(".", ",") : "0",
+          ],
           ["Total Pelanggan", `${formatNumber(list.length)} Orang`],
           ["Pelanggan Setia", setia],
           ["Total Pembatalan", formatRp(totalBatal)],
@@ -589,116 +444,66 @@ export default function CustomerReportClient({
     return buildExportFromTrx(allTrx.length > 0 ? allTrx : parsed.trxRows);
   }, [buildExportFromTrx, endDate, parsed.trxRows, payStatus, selectedCustomer, startDate]);
 
-  const handlePresetChange = (next: DatePreset) => {
-    setPreset(next);
-    if (next !== "custom") {
-      const r = rangeFromPreset(next);
-      setStartDate(r.startDate);
-      setEndDate(r.endDate);
-    }
-  };
-
   const hasFilters = Boolean(selectedCustomer || payStatus || searchInput.trim());
 
   return (
     <div className="space-y-5">
       {/* Header Clean */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">
-            Laporan Pelanggan
-          </h1>
-          {reportSwitcher}
-        </div>
-        <div className="flex items-center gap-2">
-          <ExportMenuButton
-            payload={exportPayload}
-            preparePayload={prepareExportPayload}
-            disabled={loading}
-          />
-          <button
-            type="button"
-            onClick={() => setNonce((n) => n + 1)}
-            aria-label="Muat ulang"
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 transition-transform duration-300 ${loading ? "animate-spin" : ""}`} />
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Laporan Pelanggan"
+        subtitle="Pelanggan yang bertransaksi dan yang belum datang pada periode ini."
+      >
+        {reportSwitcher}
+        <ExportMenuButton
+          payload={exportPayload}
+          preparePayload={prepareExportPayload}
+          disabled={loading}
+        />
+        <button
+          type="button"
+          onClick={() => setNonce((n) => n + 1)}
+          aria-label="Muat ulang"
+          className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
+        >
+          <RefreshCw className={`h-4 w-4 transition-transform duration-300 ${loading ? "animate-spin" : ""}`} />
+        </button>
+      </PageHeader>
 
-      {/* Bar Periode + Filter Pelanggan */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <SlidingSegmentedControl
-            layoutId="cust-period-preset"
-            variant="brand"
-            options={PERIOD_PRESETS}
-            value={preset}
-            onChange={handlePresetChange}
+      <FilterBar
+        start={
+          <PeriodFilter
+            layoutId="cust-period"
+            preset={preset}
+            startDate={startDate}
+            endDate={endDate}
+            onChange={(next, from, to) => {
+              setPreset(next);
+              setStartDate(from);
+              setEndDate(to);
+            }}
           />
-          {preset === "custom" && (
-            <div className="flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white h-9 px-2.5 text-xs shadow-2xs">
-              <input
-                type="date"
-                value={startDate}
-                min={getTwoYearsAgoYmd()}
-                max={getTodayYmd()}
-                onChange={(e) => {
-                  const clamped = clampDateRangeMax2Years(e.target.value, endDate, "start");
-                  setStartDate(clamped.startDate);
-                  setEndDate(clamped.endDate);
-                }}
-                aria-label="Tanggal mulai"
-                className="bg-transparent font-semibold text-slate-800 outline-none"
-              />
-              <span className="text-slate-400">–</span>
-              <input
-                type="date"
-                value={endDate}
-                min={getTwoYearsAgoYmd()}
-                max={getTodayYmd()}
-                onChange={(e) => {
-                  const clamped = clampDateRangeMax2Years(startDate, e.target.value, "end");
-                  setStartDate(clamped.startDate);
-                  setEndDate(clamped.endDate);
-                }}
-                aria-label="Tanggal akhir"
-                className="bg-transparent font-semibold text-slate-800 outline-none"
-              />
-            </div>
-          )}
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-xl border border-slate-200/85 bg-white h-9 px-3 text-xs font-bold text-slate-700 ${CARD_SHADOW_CLS}`}
-          >
-            <CalendarDays className="h-3.5 w-3.5 text-brand" />
-            <span>{periodeLabel}</span>
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <CustomerPickerPopover
-            selected={selectedCustomer}
-            options={parsed.allCustomerOptions}
-            onSelect={setSelectedCustomer}
-          />
-          {hasFilters && (
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedCustomer(null);
-                setPayStatus("");
-                setSearchInput("");
-                setSearch("");
-              }}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-slate-200 bg-white h-9 px-2.5 text-xs font-semibold text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Reset
-            </button>
-          )}
-        </div>
-      </div>
+        }
+      >
+        <FilterReset
+          show={hasFilters}
+          onClick={() => {
+            setSelectedCustomer(null);
+            setPayStatus("");
+            setSearchInput("");
+            setSearch("");
+          }}
+        />
+        <FilterSelect
+          label="Pelanggan"
+          value={selectedCustomer?.id ?? ""}
+          options={[
+            { id: "", label: "Semua Pelanggan" },
+            ...parsed.allCustomerOptions.map((c) => ({ id: c.id, label: c.nama, hint: c.noHp })),
+          ]}
+          onChange={(id) => setSelectedCustomer(parsed.allCustomerOptions.find((c) => c.id === id) ?? null)}
+          searchPlaceholder="Cari nama atau HP..."
+        />
+      </FilterBar>
 
       {error && (
         <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800">
@@ -706,10 +511,13 @@ export default function CustomerReportClient({
         </div>
       )}
 
-      {loading ? (
+      {firstLoad ? (
         <AnalyticsSkeleton cards={4} withTable />
       ) : (
-        <>
+        <div
+          aria-busy={loading}
+          className={`space-y-5 transition-opacity duration-200 ${loading ? "opacity-60" : ""}`}
+        >
           {/* Hero Total Penjualan Pelanggan (ramping lg:col-span-4) + 2-Row Companion Grid */}
           <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
             <MotionCard index={0} className="lg:col-span-4">
@@ -922,7 +730,7 @@ export default function CustomerReportClient({
                       value={searchInput}
                       onChange={(e) => setSearchInput(e.target.value)}
                       placeholder="Cari nama, HP, atau nota..."
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 h-9 pl-8 pr-3 text-xs font-medium text-slate-900 outline-none focus:border-brand focus:bg-white"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 h-10 pl-8 pr-3 text-xs font-medium text-slate-900 outline-none focus:border-brand focus:bg-white"
                     />
                   </div>
                 </div>
@@ -1101,7 +909,7 @@ export default function CustomerReportClient({
               )}
             </section>
           </MotionSection>
-        </>
+        </div>
       )}
     </div>
   );

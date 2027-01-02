@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { DASH_PATH_HEADER } from "@/lib/dashboard/idle";
+
 const COOKIE_NAME = process.env.NODE_ENV === "production" ? "__Host-pipo_session" : "pipo_session";
 
 function applySecurityHeaders(res: NextResponse) {
@@ -37,7 +39,9 @@ export function proxy(request: NextRequest) {
     return applySecurityHeaders(NextResponse.redirect(loginUrl));
   }
 
-  return applySecurityHeaders(NextResponse.next());
+  const headers = new Headers(request.headers);
+  headers.set(DASH_PATH_HEADER, pathname + request.nextUrl.search);
+  return applySecurityHeaders(NextResponse.next({ request: { headers } }));
 }
 
 export const config = {

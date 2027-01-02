@@ -14,6 +14,8 @@ import {
   Users,
 } from "lucide-react";
 
+import { useFirstLoad } from "@/lib/dashboard/use-first-load";
+import PageHeader from "@/components/dashboard/PageHeader";
 import { AnalyticsSkeleton } from "@/components/dashboard/charts/AnalyticsSkeleton";
 import {
   MotionCard,
@@ -70,6 +72,7 @@ export default function EmployeesOperationalClient() {
   const [employees, setEmployees] = useState<EmployeeRow[]>([]);
   const [roles, setRoles] = useState<RoleRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const firstLoad = useFirstLoad(loading);
   const [error, setError] = useState("");
   const [nonce, setNonce] = useState(0);
 
@@ -145,25 +148,19 @@ export default function EmployeesOperationalClient() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">
-            Karyawan &amp; Hak Akses Role
-          </h1>
-          <p className="text-xs font-medium text-slate-500">
-            Daftar akun karyawan outlet (Base gratis &amp; Add-on berbayar) serta modul izin setiap
-            role.
-          </p>
-        </div>
+      <PageHeader
+        title="Karyawan"
+        subtitle="Daftar akun karyawan outlet beserta role dan modul izinnya."
+      >
         <button
           type="button"
           onClick={() => setNonce((n) => n + 1)}
           aria-label="Muat ulang"
-          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
+          className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
         </button>
-      </div>
+      </PageHeader>
 
       {/* KPI */}
       <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
@@ -215,10 +212,10 @@ export default function EmployeesOperationalClient() {
         />
         <Link
           href="/dashboard/hak-akses"
-          className="inline-flex items-center gap-1.5 rounded-xl border border-brand/30 bg-[#fef0f0] h-9 px-3 text-xs font-bold text-brand transition hover:bg-brand hover:text-white"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-brand/30 bg-[#fef0f0] h-10 px-3 text-xs font-bold text-brand transition hover:bg-brand hover:text-white"
         >
           <ShieldCheck className="h-3.5 w-3.5" />
-          <span>Kelola Hak Akses</span>
+          <span>Lihat Hak Akses</span>
           <ArrowRight className="h-3.5 w-3.5" />
         </Link>
       </div>
@@ -229,7 +226,7 @@ export default function EmployeesOperationalClient() {
         </div>
       )}
 
-      {loading ? (
+      {firstLoad ? (
         <AnalyticsSkeleton cards={0} withTable />
       ) : tab === "employees" ? (
         <MotionSection>

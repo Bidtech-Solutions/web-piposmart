@@ -17,6 +17,9 @@ import {
   Wallet,
 } from "lucide-react";
 
+import { useFirstLoad } from "@/lib/dashboard/use-first-load";
+import { FilterBar, PeriodFilter } from "@/components/dashboard/FilterBar";
+import PageHeader from "@/components/dashboard/PageHeader";
 import AnalyticsBarChart from "@/components/dashboard/charts/AnalyticsBarChart";
 import AnalyticsDonutChart, { type DonutSlice } from "@/components/dashboard/charts/AnalyticsDonutChart";
 import { AnalyticsSkeleton } from "@/components/dashboard/charts/AnalyticsSkeleton";
@@ -30,13 +33,10 @@ import {
 import { CardWatermark } from "@/components/dashboard/LaundryWatermark";
 import PaymentMethodLogo from "@/components/dashboard/PaymentMethodLogo";
 import {
-  clampDateRangeMax2Years,
   dashFetch,
   formatDateID,
   formatNumber,
   formatRp,
-  getTodayYmd,
-  getTwoYearsAgoYmd,
   pickNumber,
   pickString,
   rangeFromPreset,
@@ -48,14 +48,6 @@ import { CHART_COLORS, DONUT_PALETTE, formatShortDate } from "@/lib/dashboard/re
 
 const CARD_SHADOW_CLS =
   "shadow-[0_2px_10px_-3px_rgba(15,23,42,0.08),0_4px_14px_-6px_rgba(15,23,42,0.06)]";
-
-const PERIOD_PRESETS = [
-  { id: "today", label: "Hari Ini" },
-  { id: "week", label: "Minggu Ini" },
-  { id: "month", label: "Bulan Ini" },
-  { id: "year", label: "Tahun Ini" },
-  { id: "custom", label: "Rentang Tanggal" },
-] as const;
 
 type PlTab = "harian" | "metode" | "kategori";
 
@@ -80,6 +72,7 @@ export default function ProfitLossReportClient({
   const [nonce, setNonce] = useState(0);
 
   const [loading, setLoading] = useState(true);
+  const firstLoad = useFirstLoad(loading);
   const [error, setError] = useState("");
   const [plRaw, setPlRaw] = useState<Record<string, unknown> | null>(null);
   const [detail, setDetail] = useState<FinanceDetailTarget | null>(null);
@@ -211,6 +204,7 @@ export default function ProfitLossReportClient({
   // Selaras laba_rugi_export_data.dart mobile
   const exportPayload: ExportReportPayload = useMemo(() => {
     const summary = [
+      { label: parsed.labaBersih < 0 ? "Rugi Bersih" : "Laba Bersih", value: formatRp(parsed.labaBersih) },
       { label: "Pendapatan", value: formatRp(parsed.totalPendapatan) },
       { label: "Pengeluaran", value: formatRp(parsed.totalPengeluaran) },
       { label: "Total Transaksi", value: `${formatNumber(parsed.totalTransaksi)} transaksi` },
@@ -231,7 +225,7 @@ export default function ProfitLossReportClient({
         periodLabel: periodeLabel,
         filterLabel: "Metode Pembayaran",
         tableTitle: "Metode Pembayaran",
-        tableSubtitle: "Total penerimaan uang masuk berdasarkan metode pembayaran.",
+        tableSubtitle: "Penerimaan kas laundry dan top up deposit per metode.",
         summary,
         conclusion,
         leftAlignedColumns: [0],
@@ -248,7 +242,7 @@ export default function ProfitLossReportClient({
         periodLabel: periodeLabel,
         filterLabel: "Kategori Pengeluaran",
         tableTitle: "Kategori Pengeluaran",
-        tableSubtitle: "Distribusi biaya operasional per kategori pengeluaran.",
+        tableSubtitle: "Kontribusi pengeluaran berdasarkan kategori.",
         summary,
         conclusion,
         leftAlignedColumns: [0],
@@ -264,7 +258,7 @@ export default function ProfitLossReportClient({
       periodLabel: periodeLabel,
       filterLabel: "Ringkasan Harian",
       tableTitle: "Ringkasan Laba Rugi Harian",
-      tableSubtitle: "Rekap pendapatan, pengeluaran, dan laba rugi per tanggal.",
+      tableSubtitle: "Pendapatan, pengeluaran, dan laba rugi per tanggal.",
       summary,
       conclusion,
       leftAlignedColumns: [0],
@@ -313,15 +307,6 @@ export default function ProfitLossReportClient({
     [parsed.kategoriList],
   );
 
-  const handlePresetChange = (next: DatePreset) => {
-    setPreset(next);
-    if (next !== "custom") {
-      const r = rangeFromPreset(next);
-      setStartDate(r.startDate);
-      setEndDate(r.endDate);
-    }
-  };
-
   const isLaba = parsed.labaBersih >= 0;
 
   const openDay = (tanggal: string) =>
@@ -330,75 +315,37 @@ export default function ProfitLossReportClient({
   return (
     <div className="space-y-5">
       {/* Header Clean */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">
-            Laporan Laba &amp; Rugi
-          </h1>
-          {reportSwitcher}
-        </div>
-        <div className="flex items-center gap-2">
-          <ExportMenuButton payload={exportPayload} disabled={loading} />
-          <button
-            type="button"
-            onClick={() => setNonce((n) => n + 1)}
-            aria-label="Muat ulang"
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 transition-transform duration-300 ${loading ? "animate-spin" : ""}`} />
-          </button>
-        </div>
-      </div>
-
-      {/* Bar Periode Simpel */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <SlidingSegmentedControl
-            layoutId="pl-period-preset"
-            variant="brand"
-            options={PERIOD_PRESETS}
-            value={preset}
-            onChange={handlePresetChange}
-          />
-          {preset === "custom" && (
-            <div className="flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white h-9 px-2.5 text-xs shadow-2xs">
-              <input
-                type="date"
-                value={startDate}
-                min={getTwoYearsAgoYmd()}
-                max={getTodayYmd()}
-                onChange={(e) => {
-                  const clamped = clampDateRangeMax2Years(e.target.value, endDate, "start");
-                  setStartDate(clamped.startDate);
-                  setEndDate(clamped.endDate);
-                }}
-                aria-label="Tanggal mulai"
-                className="bg-transparent font-semibold text-slate-800 outline-none"
-              />
-              <span className="text-slate-400">–</span>
-              <input
-                type="date"
-                value={endDate}
-                min={getTwoYearsAgoYmd()}
-                max={getTodayYmd()}
-                onChange={(e) => {
-                  const clamped = clampDateRangeMax2Years(startDate, e.target.value, "end");
-                  setStartDate(clamped.startDate);
-                  setEndDate(clamped.endDate);
-                }}
-                aria-label="Tanggal akhir"
-                className="bg-transparent font-semibold text-slate-800 outline-none"
-              />
-            </div>
-          )}
-        </div>
-        <span
-          className={`inline-flex items-center gap-1.5 rounded-xl border border-slate-200/85 bg-white h-9 px-3 text-xs font-bold text-slate-700 ${CARD_SHADOW_CLS}`}
+      <PageHeader
+        title="Laporan Laba & Rugi"
+        subtitle="Perbandingan pendapatan dan pengeluaran outlet."
+      >
+        {reportSwitcher}
+        <ExportMenuButton payload={exportPayload} disabled={loading} />
+        <button
+          type="button"
+          onClick={() => setNonce((n) => n + 1)}
+          aria-label="Muat ulang"
+          className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
         >
-          <CalendarDays className="h-3.5 w-3.5 text-brand" />
-          <span>{periodeLabel}</span>
-        </span>
-      </div>
+          <RefreshCw className={`h-4 w-4 transition-transform duration-300 ${loading ? "animate-spin" : ""}`} />
+        </button>
+      </PageHeader>
+
+      <FilterBar
+        start={
+          <PeriodFilter
+            layoutId="pl-period"
+            preset={preset}
+            startDate={startDate}
+            endDate={endDate}
+            onChange={(next, from, to) => {
+              setPreset(next);
+              setStartDate(from);
+              setEndDate(to);
+            }}
+          />
+        }
+      />
 
       {error && (
         <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800">
@@ -406,10 +353,13 @@ export default function ProfitLossReportClient({
         </div>
       )}
 
-      {loading ? (
+      {firstLoad ? (
         <AnalyticsSkeleton cards={4} withChart withTable />
       ) : (
-        <>
+        <div
+          aria-busy={loading}
+          className={`space-y-5 transition-opacity duration-200 ${loading ? "opacity-60" : ""}`}
+        >
           {/* Hero Laba/Rugi Bersih (ramping lg:col-span-4) + 2-Row Companion Grid Proporsional */}
           <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
             <MotionCard index={0} className="lg:col-span-4">
@@ -973,7 +923,7 @@ export default function ProfitLossReportClient({
               </motion.div>
             )}
           </AnimatePresence>
-        </>
+        </div>
       )}
       <FinanceDetailDrawer target={detail} onClose={closeDetail} />
     </div>

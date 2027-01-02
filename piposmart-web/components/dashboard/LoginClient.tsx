@@ -4,31 +4,38 @@ import { MotionConfig, motion } from "motion/react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import {
   AlertCircle,
   CheckCircle2,
+  Clock,
   Eye,
   EyeOff,
   FlaskConical,
   Loader2,
 } from "lucide-react";
 
+import BrandWordmark from "@/components/dashboard/BrandWordmark";
 import SocialAuthButtons from "@/components/dashboard/SocialAuthButtons";
+import { markLoginSuccess } from "@/lib/dashboard/login-toast";
 
 const REMEMBER_EMAIL_KEY = "pipo_remember_email_v1";
 
-function loadRememberedEmail(initialEmail: string): { email: string; remember: boolean } {
-  if (initialEmail) return { email: initialEmail, remember: false };
-  if (typeof window === "undefined") return { email: "", remember: false };
+const noopSubscribe = () => () => {};
+
+function readRememberedEmail(): string {
   try {
-    const saved = window.localStorage.getItem(REMEMBER_EMAIL_KEY);
-    if (saved) return { email: saved, remember: true };
+    return window.localStorage.getItem(REMEMBER_EMAIL_KEY) ?? "";
   } catch {
-    // noop
+    return "";
   }
-  return { email: "", remember: false };
 }
+
+const PANEL_ICONS = [
+  { src: "/assets/dashboard/login/ikon-penjualan.webp", pos: "left-0 top-[6%]", delay: "0s" },
+  { src: "/assets/dashboard/login/ikon-mesin.webp", pos: "right-0 top-[18%]", delay: "-1.4s" },
+  { src: "/assets/dashboard/login/ikon-loyalitas.webp", pos: "left-[2%] bottom-[14%]", delay: "-2.8s" },
+];
 
 type Bubble = {
   x: number;
@@ -40,7 +47,7 @@ type Bubble = {
   alpha: number;
 };
 
-function RightStageBubbles({ containerRef }: { containerRef: React.RefObject<HTMLDivElement | null> }) {
+function StageBubbles({ containerRef }: { containerRef: React.RefObject<HTMLDivElement | null> }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -144,6 +151,7 @@ export default function LoginClient({
   initialEmail = "",
   justRegistered,
   justReset = false,
+  idleExpired = false,
   demoEnabled = false,
   googleClientId = "",
   appleClientId = "",
@@ -153,16 +161,20 @@ export default function LoginClient({
   initialEmail?: string;
   justRegistered: boolean;
   justReset?: boolean;
+  idleExpired?: boolean;
   demoEnabled?: boolean;
   googleClientId?: string;
   appleClientId?: string;
   appleRedirectUri?: string;
 }) {
   const router = useRouter();
-  const rightStageRef = useRef<HTMLDivElement>(null);
-  const [init] = useState(() => loadRememberedEmail(initialEmail));
-  const [email, setEmail] = useState(init.email);
-  const [rememberMe, setRememberMe] = useState(init.remember);
+  const stageRef = useRef<HTMLDivElement>(null);
+  // Email tersimpan hanya ada di browser; server selalu merender kolom kosong.
+  const savedEmail = useSyncExternalStore(noopSubscribe, readRememberedEmail, () => "");
+  const [typedEmail, setEmail] = useState<string | null>(initialEmail || null);
+  const [rememberChoice, setRememberMe] = useState<boolean | null>(initialEmail ? false : null);
+  const email = typedEmail ?? savedEmail;
+  const rememberMe = rememberChoice ?? savedEmail !== "";
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
@@ -181,6 +193,7 @@ export default function LoginClient({
       });
       const data = (await res.json().catch(() => ({}))) as { message?: string };
       if (res.ok) {
+        markLoginSuccess();
         router.replace(nextPath || "/dashboard");
         router.refresh();
         return;
@@ -224,6 +237,7 @@ export default function LoginClient({
       const data = (await res.json().catch(() => ({}))) as { message?: string };
 
       if (res.ok) {
+        markLoginSuccess();
         router.replace(nextPath || "/dashboard");
         router.refresh();
         return;
@@ -241,55 +255,89 @@ export default function LoginClient({
   return (
     <MotionConfig reducedMotion="user">
       <div
-        className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#f7f8fa] px-4 py-10 sm:px-8"
+        className="dash-auth flex min-h-[100dvh] flex-col items-center justify-center bg-gradient-to-b from-[#f6f7f9] to-[#e6e8ee] px-4 py-6 sm:px-8 dark:from-[#0b1120] dark:to-[#0b1120]"
         style={{ fontFamily: "var(--font-jakarta), system-ui, sans-serif" }}
       >
         <motion.main
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-          className="w-full max-w-[940px]"
+          className="w-full max-w-[1000px] xl:max-w-[1180px]"
         >
-          {/* Satu Kartu Terpadu Split 50:50 — Kiri Login Putih, Kanan Panggung Mesin Cuci Merah */}
-          <div className="grid grid-cols-1 overflow-hidden rounded-[26px] bg-white shadow-[0_24px_64px_-22px_rgba(15,23,42,0.14)] ring-1 ring-slate-200/75 md:grid-cols-2">
-            {/* SETENGAH KIRI: Form Login Putih Bersih */}
-            <div className="flex flex-col justify-center bg-white px-7 py-9 sm:px-11 sm:py-11">
-              {/* Brand Piposmart PRO (klik untuk kembali ke beranda piposmart.com) */}
-              <Link
-                href="/"
-                aria-label="Piposmart, kembali ke beranda"
-                className="mb-5 inline-flex w-fit items-center gap-2 transition hover:opacity-85"
-              >
+          <div className="grid grid-cols-1 rounded-[32px] bg-white shadow-[0_40px_80px_-32px_rgba(15,23,42,0.28)] md:grid-cols-[1.1fr_1fr] md:gap-4 md:p-5 lg:gap-8 lg:p-6">
+            {/* Panel merah: pesan utama dan maskot Pipo (ikon 3D yang sama dengan aplikasi mobile) */}
+            <div
+              ref={stageRef}
+              className="relative hidden min-h-[clamp(560px,calc(100dvh-170px),740px)] flex-col overflow-hidden rounded-[28px] px-8 pt-10 text-center text-white md:flex lg:px-10"
+              style={{
+                background:
+                  "radial-gradient(70% 45% at 85% 100%, rgba(255, 196, 184, 0.75), rgba(255, 150, 140, 0) 75%), linear-gradient(168deg, #a50d1d 0%, #d91218 42%, #f0413f 78%, #ff8379 100%)",
+              }}
+            >
+              <StageBubbles containerRef={stageRef} />
+
+              <div className="relative z-10">
+                <p
+                  className="mx-auto max-w-[460px] text-balance text-[32px] font-bold leading-[1.14] tracking-tight lg:text-[40px]"
+                  style={{ fontFamily: "var(--font-baloo), var(--font-jakarta), system-ui, sans-serif" }}
+                >
+                  Kelola laundry lebih mudah dalam satu dashboard.
+                </p>
+                <p className="mx-auto mt-3 max-w-[340px] text-sm font-medium leading-relaxed text-white">
+                  Pantau transaksi, status cucian, dan laporan bisnis laundry Anda kapan saja.
+                </p>
+              </div>
+
+              {/* Maskot di tengah, dikelilingi ikon laporan dari aplikasi mobile */}
+              <div className="relative z-10 mx-auto mt-6 w-full max-w-[420px] flex-1 xl:max-w-[480px]" aria-hidden="true">
+                <div className="absolute bottom-[-18%] left-1/2 aspect-square h-[105%] -translate-x-1/2 rounded-full bg-white/10" />
+                <div className="absolute bottom-[-18%] left-1/2 aspect-square h-[82%] -translate-x-1/2 rounded-full bg-white/10" />
                 <Image
-                  src="/assets/img-2-red.png"
-                  alt="Piposmart"
-                  width={28}
-                  height={28}
+                  src="/assets/dashboard/login/pipo-hero.webp"
+                  alt=""
+                  width={452}
+                  height={691}
                   priority
                   unoptimized
-                  className="h-7 w-7 object-contain"
+                  className="absolute bottom-[-13%] left-1/2 h-[112%] max-h-[410px] w-auto max-w-none lg:max-h-[560px] -translate-x-1/2 select-none drop-shadow-[0_18px_24px_rgba(110,0,12,0.35)]"
                 />
-                <span
-                  className="text-[18px] font-extrabold tracking-tight text-slate-900"
-                  style={{ fontFamily: "var(--font-baloo), var(--font-jakarta), system-ui, sans-serif" }}
-                >
-                  Piposmart
-                </span>
-                <span className="rounded-full bg-brand px-1.5 py-0.5 text-[9.5px] font-extrabold tracking-wider text-white">
-                  PRO
-                </span>
+                {PANEL_ICONS.map((icon) => (
+                  <span
+                    key={icon.src}
+                    className={`pipo-float-machine absolute flex h-[68px] w-[68px] items-center justify-center rounded-[22px] bg-[#fff] shadow-[0_16px_28px_-10px_rgba(110,0,12,0.5)] lg:h-20 lg:w-20 ${icon.pos}`}
+                    style={{ animationDelay: icon.delay }}
+                  >
+                    <Image
+                      src={icon.src}
+                      alt=""
+                      width={56}
+                      height={56}
+                      unoptimized
+                      className="h-12 w-12 select-none object-contain lg:h-14 lg:w-14"
+                    />
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {/* Form login */}
+            <div className="flex flex-col justify-center px-6 py-9 sm:px-10 md:px-3 md:py-2 lg:px-10">
+              <Link
+                href="/"
+                aria-label="Piposmart Pro, kembali ke beranda"
+                className="mx-auto mb-5 inline-flex w-fit transition hover:opacity-85"
+              >
+                <BrandWordmark width={225} />
               </Link>
 
-              <div className="mb-6">
+              <div className="mb-6 text-center">
                 <h1
-                  className="text-[26px] font-extrabold leading-tight tracking-tight text-slate-900"
+                  className="text-[26px] font-bold leading-tight lg:text-[30px] tracking-tight text-slate-900"
                   style={{ fontFamily: "var(--font-baloo), var(--font-jakarta), system-ui, sans-serif" }}
                 >
-                  Selamat Datang Kembali!
+                  Selamat Datang Kembali
                 </h1>
-                <p className="mt-1 text-[13.5px] text-slate-500">
-                  Masuk untuk mengelola bisnis laundry Anda
-                </p>
+                <p className="mt-0.5 text-[13.5px] text-slate-500">Masuk untuk mengelola bisnis laundry Anda</p>
               </div>
 
               {justRegistered && (
@@ -299,6 +347,16 @@ export default function LoginClient({
                 >
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                   <span>Pendaftaran berhasil. Silakan masuk dengan email dan kata sandi Anda.</span>
+                </div>
+              )}
+
+              {idleExpired && (
+                <div
+                  role="status"
+                  className="mb-4 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-800"
+                >
+                  <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                  <span>Sesi berakhir karena lama tidak aktif. Silakan masuk kembali.</span>
                 </div>
               )}
 
@@ -334,14 +392,14 @@ export default function LoginClient({
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="Email"
-                    className="block min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-brand/50 focus:ring-4 focus:ring-brand/10"
+                    placeholder="Alamat email"
+                    className="block min-h-[52px] w-full rounded-2xl border border-transparent bg-slate-100 px-5 py-3 text-sm text-slate-900 placeholder:text-slate-500 outline-none transition focus:border-brand/50 focus:bg-white focus:ring-4 focus:ring-brand/10"
                   />
                 </div>
 
                 <div className="relative">
                   <label htmlFor="dash-password" className="sr-only">
-                    Password
+                    Kata sandi
                   </label>
                   <input
                     id="dash-password"
@@ -350,14 +408,14 @@ export default function LoginClient({
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Password"
-                    className="block min-h-[44px] w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-4 pr-11 text-sm text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-brand/50 focus:ring-4 focus:ring-brand/10"
+                    placeholder="Kata sandi"
+                    className="block min-h-[52px] w-full rounded-2xl border border-transparent bg-slate-100 py-3 pl-5 pr-12 text-sm text-slate-900 placeholder:text-slate-500 outline-none transition focus:border-brand/50 focus:bg-white focus:ring-4 focus:ring-brand/10"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
-                    aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
-                    className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition hover:text-slate-700"
+                    aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
+                    className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-slate-500 transition hover:text-slate-700"
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -377,14 +435,14 @@ export default function LoginClient({
                     href="/dashboard/forgot-password"
                     className="font-semibold text-brand transition hover:underline"
                   >
-                    Lupa password?
+                    Lupa kata sandi?
                   </Link>
                 </div>
 
                 <button
                   type="submit"
                   disabled={submitting || demoLoading !== null}
-                  className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#ef2327] to-[#d61116] px-4 py-2.5 text-sm font-bold text-white shadow-[0_8px_18px_-6px_rgba(214,17,22,0.45)] transition hover:from-[#f63136] hover:to-[#df1419] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#ef2327] to-[#d61116] px-4 py-2.5 text-sm font-bold text-white shadow-[0_8px_18px_-6px_rgba(214,17,22,0.45)] transition hover:from-[#f63136] hover:to-[#df1419] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
                   {submitting ? "Memverifikasi..." : "Masuk"}
@@ -394,7 +452,7 @@ export default function LoginClient({
               {/* Pemisah */}
               <div className="my-5 flex items-center gap-3">
                 <div className="h-px flex-1 bg-slate-200/80" />
-                <span className="shrink-0 text-xs text-slate-400">Atau lanjutkan dengan</span>
+                <span className="shrink-0 text-xs text-slate-500">Atau masuk dengan</span>
                 <div className="h-px flex-1 bg-slate-200/80" />
               </div>
 
@@ -418,84 +476,6 @@ export default function LoginClient({
                 >
                   Daftar di sini
                 </Link>
-              </div>
-            </div>
-
-            {/* SETENGAH KANAN: Panggung Merah Brand + Mesin Cuci Resmi Piposmart */}
-            <div
-              ref={rightStageRef}
-              className="relative hidden flex-col items-center justify-center overflow-hidden px-9 py-12 text-center md:flex"
-              style={{
-                background:
-                  "radial-gradient(65% 58% at 78% 18%, rgba(255, 138, 138, 0.55), rgba(255, 96, 96, 0) 68%), radial-gradient(50% 45% at 15% 88%, rgba(165, 0, 12, 0.42), rgba(165, 0, 12, 0) 70%), linear-gradient(155deg, #f3272c 0%, #e11419 52%, #c90a10 100%)",
-              }}
-            >
-              <RightStageBubbles containerRef={rightStageRef} />
-
-              <div className="relative z-10 flex flex-col items-center">
-                {/* Rakitan Mesin Cuci + Keranjang + Handuk Melayang Lembut */}
-                <div className="pipo-float-machine relative flex items-end justify-center">
-                  <Image
-                    src="/assets/img-3-basket.webp"
-                    alt="Keranjang laundry"
-                    width={172}
-                    height={172}
-                    unoptimized
-                    className="relative z-20 -mr-6 mb-2 w-[84px] select-none drop-shadow-[0_14px_18px_rgba(110,0,12,0.26)]"
-                  />
-
-                  <div className="relative z-10 aspect-[847/900] w-[200px] shrink-0">
-                    <div
-                      className="absolute rounded-full bg-white"
-                      style={{ left: "22%", top: "31.2%", width: "61%", aspectRatio: "1" }}
-                      aria-hidden="true"
-                    />
-                    <Image
-                      src="/assets/img-5-machine.webp"
-                      alt=""
-                      width={180}
-                      height={180}
-                      priority
-                      unoptimized
-                      aria-hidden="true"
-                      className="pipo-load-spin absolute block select-none"
-                      style={{ left: "22%", top: "31.2%", width: "61%" }}
-                    />
-                    <Image
-                      src="/assets/img-6-machine-body.webp"
-                      alt="Mesin cuci Piposmart"
-                      width={300}
-                      height={318}
-                      priority
-                      unoptimized
-                      className="relative z-10 block h-full w-full select-none drop-shadow-[0_20px_28px_rgba(110,0,12,0.32)]"
-                    />
-                  </div>
-
-                  <Image
-                    src="/assets/img-4-folded.webp"
-                    alt="Handuk terlipat"
-                    width={164}
-                    height={164}
-                    unoptimized
-                    className="relative z-20 -ml-5 mb-2.5 w-[80px] select-none drop-shadow-[0_14px_18px_rgba(110,0,12,0.26)]"
-                  />
-                </div>
-
-                <p className="mt-7 max-w-[330px] text-[14.5px] font-semibold leading-relaxed text-white">
-                  Kelola transaksi, pantau status cucian, dan lihat laporan bisnis laundry Anda dalam satu aplikasi.
-                </p>
-
-                {/* Bayangan Elips Lembut di Bawah */}
-                <div className="relative mt-4 h-7 w-[220px]" aria-hidden="true">
-                  <div
-                    className="pipo-float-shadow absolute left-1/2 top-0 h-6 w-[200px] rounded-full blur-md"
-                    style={{
-                      background:
-                        "radial-gradient(50% 50% at 50% 50%, rgba(85, 0, 8, 0.55), rgba(85, 0, 8, 0) 75%)",
-                    }}
-                  />
-                </div>
               </div>
             </div>
           </div>

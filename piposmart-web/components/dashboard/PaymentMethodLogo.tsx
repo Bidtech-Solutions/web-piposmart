@@ -1,7 +1,3 @@
-"use client";
-
-import { useEffect, useState } from "react";
-
 /**
  * Logo resmi Bank, E-Wallet, QRIS, dan Tunai yang disalin 1:1 dari aset mobile
  * (`app/lib/core/utils/payment_asset_util.dart` -> `/images/payments/*.webp`).
@@ -51,29 +47,6 @@ export function resolvePaymentLogoPath(name?: string | null): {
   return { src: "/images/payments/icon_cash.webp", alt: raw || "Tunai", isCategoryIcon: true };
 }
 
-// Nama metode (mis. "Transfer Bank") -> nama bank rekeningnya (mis. "Mandiri"),
-// diambil sekali per muat halaman. Pindah outlet memuat ulang halaman.
-let bankNamesRequest: Promise<Record<string, string>> | null = null;
-
-function loadBankNames(): Promise<Record<string, string>> {
-  bankNamesRequest ??= fetch("/dashboard/api/payment-methods", { credentials: "same-origin" })
-    .then((res) => (res.ok ? res.json() : null))
-    .then((body: { data?: unknown } | null) => {
-      const map: Record<string, string> = {};
-      for (const row of Array.isArray(body?.data) ? (body.data as Record<string, unknown>[]) : []) {
-        const method = String(row.Nama ?? row.nama ?? "").trim().toLowerCase();
-        const bank = String(row.NamaBank ?? row.bank_name ?? "").trim();
-        if (method && bank) map[method] = bank;
-      }
-      return map;
-    })
-    .catch(() => {
-      bankNamesRequest = null;
-      return {};
-    });
-  return bankNamesRequest;
-}
-
 export default function PaymentMethodLogo({
   name,
   size = "md",
@@ -83,19 +56,7 @@ export default function PaymentMethodLogo({
   size?: "sm" | "md" | "lg";
   className?: string;
 }) {
-  const [bankNames, setBankNames] = useState<Record<string, string>>({});
-  useEffect(() => {
-    let alive = true;
-    void loadBankNames().then((map) => {
-      if (alive) setBankNames(map);
-    });
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  const bank = bankNames[(name ?? "").trim().toLowerCase()];
-  const { src, alt, isCategoryIcon } = resolvePaymentLogoPath(bank ? `${name} ${bank}` : name);
+  const { src, alt, isCategoryIcon } = resolvePaymentLogoPath(name);
   // Kotak seragam supaya semua metode sejajar.
   const boxCls =
     size === "sm" ? "h-8 w-11 rounded-lg" : size === "lg" ? "h-12 w-16 rounded-xl" : "h-10 w-13 rounded-xl";

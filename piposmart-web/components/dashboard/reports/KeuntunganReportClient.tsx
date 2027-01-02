@@ -16,6 +16,9 @@ import {
   Wallet,
 } from "lucide-react";
 
+import { useFirstLoad } from "@/lib/dashboard/use-first-load";
+import { FilterBar, PeriodFilter } from "@/components/dashboard/FilterBar";
+import PageHeader from "@/components/dashboard/PageHeader";
 import AnalyticsDonutChart, { type DonutSlice } from "@/components/dashboard/charts/AnalyticsDonutChart";
 import { AnalyticsSkeleton } from "@/components/dashboard/charts/AnalyticsSkeleton";
 import ExportMenuButton from "@/components/dashboard/charts/ExportMenuButton";
@@ -23,18 +26,14 @@ import { useDashboard } from "@/components/dashboard/DashboardContext";
 import {
   MotionCard,
   MotionSection,
-  SlidingSegmentedControl,
 } from "@/components/dashboard/DashboardMotion";
 import { CardWatermark } from "@/components/dashboard/LaundryWatermark";
 import PaymentMethodLogo from "@/components/dashboard/PaymentMethodLogo";
 import {
-  clampDateRangeMax2Years,
   dashFetch,
   formatDateID,
   formatNumber,
   formatRp,
-  getTodayYmd,
-  getTwoYearsAgoYmd,
   pickNumber,
   pickString,
   rangeFromPreset,
@@ -46,14 +45,6 @@ import { CHART_COLORS, DONUT_PALETTE } from "@/lib/dashboard/report-utils";
 
 const CARD_SHADOW_CLS =
   "shadow-[0_2px_10px_-3px_rgba(15,23,42,0.08),0_4px_14px_-6px_rgba(15,23,42,0.06)]";
-
-const PERIOD_PRESETS = [
-  { id: "today", label: "Hari Ini" },
-  { id: "week", label: "Minggu Ini" },
-  { id: "month", label: "Bulan Ini" },
-  { id: "year", label: "Tahun Ini" },
-  { id: "custom", label: "Rentang Tanggal" },
-] as const;
 
 function toYmd(d: Date): string {
   const y = d.getFullYear();
@@ -90,6 +81,7 @@ export default function KeuntunganReportClient({
   const [nonce, setNonce] = useState(0);
 
   const [loading, setLoading] = useState(true);
+  const firstLoad = useFirstLoad(loading);
   const [error, setError] = useState("");
   const [periodRaw, setPeriodRaw] = useState<Record<string, unknown> | null>(null);
   const [plRaw, setPlRaw] = useState<Record<string, unknown> | null>(null);
@@ -279,47 +271,70 @@ export default function KeuntunganReportClient({
   // Urutan baris export selaras laporan_keuntungan_screen.dart mobile
   const exportPayload: ExportReportPayload = useMemo(() => {
     const isUntung = parsed.pendapatanBersih >= 0;
+    const hasilLabel = isUntung ? "Pendapatan Bersih" : "Kerugian Bersih";
     return {
       filename: `piposmart-laporan-keuntungan-${startDate}_${endDate}`,
       title: "Laporan Keuntungan",
       outletName: activeOutlet?.name,
       periodLabel: periodeLabel,
-      tableTitle: "Rincian Keuntungan & Operasional",
-      tableSubtitle:
-        "Urutan transaksi, piutang, top up deposit, pendapatan per metode, kategori pengeluaran, dan hasil bersih.",
+      landscape: true,
       summary: [
-        { label: isUntung ? "Pendapatan Bersih" : "Kerugian Bersih", value: formatRp(parsed.pendapatanBersih) },
+        { label: hasilLabel, value: formatRp(parsed.pendapatanBersih) },
         { label: "Pendapatan Kotor", value: formatRp(parsed.pendapatanKotor) },
         { label: "Beban Operasional", value: formatRp(parsed.bebanOperasional) },
-        { label: "Total Piutang", value: formatRp(parsed.piutangTotal) },
+        { label: "Pembatalan", value: formatRp(parsed.pembatalan) },
       ],
       conclusion: {
         title: "Kesimpulan",
-        label: isUntung ? "Pendapatan Bersih" : "Kerugian Bersih",
+        label: hasilLabel,
         value: formatRp(parsed.pendapatanBersih),
         marginLabel: "Margin Keuntungan",
-        marginValue: `${parsed.marginPct.toFixed(1)}%`,
+        marginValue: `${Math.round(parsed.marginPct)}%`,
       },
-      leftAlignedColumns: [0, 1],
-      headers: ["Kelompok", "Keterangan", "Nilai"],
-      rows: [
-        ["Transaksi", "Total Transaksi", `${formatNumber(parsed.totalTransaksi)} Transaksi`],
-        ["Transaksi", "Transaksi Lunas", `${formatNumber(parsed.transaksiSelesai)} Transaksi`],
-        ["Transaksi", "Transaksi Belum Lunas", `${formatNumber(parsed.transaksiBelumLunas)} Transaksi`],
-        ["Piutang", "Piutang DP", formatRp(parsed.piutangDp)],
-        ["Piutang", "Piutang Belum Lunas", formatRp(parsed.piutangBelumLunas)],
-        ["Piutang", "Total Piutang", formatRp(parsed.piutangTotal)],
-        ["Deposit", "Top Up Deposit", formatRp(parsed.topUpDeposit)],
-        ...parsed.metodeList.map((m) => ["Pendapatan per Metode", m.nama, formatRp(m.total)]),
-        ...parsed.kategoriList.map((k) => ["Kategori Pengeluaran", k.nama, formatRp(k.total)]),
-        ["Ringkasan Hasil", "Pendapatan Kotor", formatRp(parsed.pendapatanKotor)],
-        ["Ringkasan Hasil", "Beban Operasional", formatRp(parsed.bebanOperasional)],
-        ["Ringkasan Hasil", "Pembatalan (Info)", formatRp(parsed.pembatalan)],
-        [
-          "Ringkasan Hasil",
-          isUntung ? "Pendapatan Bersih" : "Kerugian Bersih",
-          formatRp(parsed.pendapatanBersih),
-        ],
+      tableTitle: "Rincian Harian",
+      tableSubtitle: "Pendapatan, pengeluaran, dan laba rugi per tanggal.",
+      leftAlignedColumns: [0],
+      headers: ["Tanggal", "Pendapatan", "Pengeluaran", "Laba/Rugi"],
+      rows: [...parsed.harianList]
+        .reverse()
+        .map((h) => [formatDateID(h.tanggal), formatRp(h.pemasukan), formatRp(h.pengeluaran), formatRp(h.laba)]),
+      extraTables: [
+        {
+          title: "Rincian Keuntungan",
+          leftAlignedColumns: [0],
+          headers: ["Keterangan", "Nilai"],
+          rows: [
+            ["Total Transaksi", formatNumber(parsed.totalTransaksi)],
+            ["Transaksi Lunas", formatNumber(parsed.transaksiSelesai)],
+            ["Transaksi Belum Lunas", formatNumber(parsed.transaksiBelumLunas)],
+            ["Piutang (Sisa DP)", formatRp(parsed.piutangDp)],
+            ["Piutang (Belum Lunas)", formatRp(parsed.piutangBelumLunas)],
+            ["Total Piutang Penjualan", formatRp(parsed.piutangTotal)],
+            ["Total Top Up Deposit", formatRp(parsed.topUpDeposit)],
+            ...parsed.metodeList.map((m) => [`Metode ${m.nama}`, formatRp(m.total)]),
+            ["Total Pendapatan Kotor", formatRp(parsed.pendapatanKotor)],
+            ["Total Beban Operasional", formatRp(parsed.bebanOperasional)],
+            ["Total Pembatalan Transaksi", formatRp(parsed.pembatalan)],
+            [isUntung ? "Pendapatan Bersih/Net Profit" : "Kerugian Bersih", formatRp(parsed.pendapatanBersih)],
+          ],
+        },
+        // Tambahan web: rincian beban operasional per kategori.
+        ...(parsed.kategoriList.length > 0
+          ? [
+              {
+                title: "Kategori Pengeluaran",
+                leftAlignedColumns: [0],
+                headers: ["Kategori", "Nominal"],
+                rows: parsed.kategoriList.map((k) => [k.nama, formatRp(k.total)]),
+              },
+            ]
+          : []),
+      ],
+      disclaimers: [
+        "Laporan ini dibuat otomatis oleh sistem Piposmart berdasarkan data transaksi dan pengeluaran yang tercatat pada periode yang terkait.",
+        "Pendapatan bersih dihitung dari pendapatan kotor dikurangi beban operasional. Nota yang dibatalkan sudah tidak termasuk pendapatan kotor sehingga tidak dikurangkan lagi. Belum memperhitungkan pajak atau penyesuaian akuntansi lainnya.",
+        "Piutang yang belum terealisasi tidak termasuk dalam pendapatan bersih.",
+        "Laporan ini bersifat rahasia dan hanya ditujukan untuk kebutuhan internal usaha.",
       ],
     };
   }, [activeOutlet?.name, endDate, parsed, periodeLabel, startDate]);
@@ -335,89 +350,42 @@ export default function KeuntunganReportClient({
     return out;
   }, [parsed.bebanOperasional, parsed.pendapatanBersih]);
 
-  const handlePresetChange = (next: DatePreset) => {
-    setPreset(next);
-    if (next !== "custom") {
-      const r = rangeFromPreset(next);
-      setStartDate(r.startDate);
-      setEndDate(r.endDate);
-    }
-  };
-
   const isUntung = parsed.pendapatanBersih >= 0;
 
   return (
     <div className="space-y-5">
       {/* Header Clean */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">
-            Laporan Keuntungan
-          </h1>
-          {reportSwitcher}
-        </div>
-        <div className="flex items-center gap-2">
-          <ExportMenuButton payload={exportPayload} disabled={loading} />
-          <button
-            type="button"
-            onClick={() => setNonce((n) => n + 1)}
-            aria-label="Muat ulang"
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 transition-transform duration-300 ${loading ? "animate-spin" : ""}`} />
-          </button>
-        </div>
-      </div>
-
-      {/* Bar Periode Simpel */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <SlidingSegmentedControl
-            layoutId="keuntungan-period-preset"
-            variant="brand"
-            options={PERIOD_PRESETS}
-            value={preset}
-            onChange={handlePresetChange}
-          />
-          {preset === "custom" && (
-            <div className="flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white h-9 px-2.5 text-xs shadow-2xs">
-              <input
-                type="date"
-                value={startDate}
-                min={getTwoYearsAgoYmd()}
-                max={getTodayYmd()}
-                onChange={(e) => {
-                  const clamped = clampDateRangeMax2Years(e.target.value, endDate, "start");
-                  setStartDate(clamped.startDate);
-                  setEndDate(clamped.endDate);
-                }}
-                aria-label="Tanggal mulai"
-                className="bg-transparent font-semibold text-slate-800 outline-none"
-              />
-              <span className="text-slate-400">–</span>
-              <input
-                type="date"
-                value={endDate}
-                min={getTwoYearsAgoYmd()}
-                max={getTodayYmd()}
-                onChange={(e) => {
-                  const clamped = clampDateRangeMax2Years(startDate, e.target.value, "end");
-                  setStartDate(clamped.startDate);
-                  setEndDate(clamped.endDate);
-                }}
-                aria-label="Tanggal akhir"
-                className="bg-transparent font-semibold text-slate-800 outline-none"
-              />
-            </div>
-          )}
-        </div>
-        <span
-          className={`inline-flex items-center gap-1.5 rounded-xl border border-slate-200/85 bg-white h-9 px-3 text-xs font-bold text-slate-700 ${CARD_SHADOW_CLS}`}
+      <PageHeader
+        title="Laporan Keuntungan"
+        subtitle="Pendapatan setelah dikurangi beban operasional outlet."
+      >
+        {reportSwitcher}
+        <ExportMenuButton payload={exportPayload} disabled={loading} />
+        <button
+          type="button"
+          onClick={() => setNonce((n) => n + 1)}
+          aria-label="Muat ulang"
+          className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
         >
-          <CalendarDays className="h-3.5 w-3.5 text-brand" />
-          <span>{periodeLabel}</span>
-        </span>
-      </div>
+          <RefreshCw className={`h-4 w-4 transition-transform duration-300 ${loading ? "animate-spin" : ""}`} />
+        </button>
+      </PageHeader>
+
+      <FilterBar
+        start={
+          <PeriodFilter
+            layoutId="keuntungan-period"
+            preset={preset}
+            startDate={startDate}
+            endDate={endDate}
+            onChange={(next, from, to) => {
+              setPreset(next);
+              setStartDate(from);
+              setEndDate(to);
+            }}
+          />
+        }
+      />
 
       {error && (
         <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800">
@@ -425,10 +393,13 @@ export default function KeuntunganReportClient({
         </div>
       )}
 
-      {loading ? (
+      {firstLoad ? (
         <AnalyticsSkeleton cards={4} withChart withTable />
       ) : (
-        <>
+        <div
+          aria-busy={loading}
+          className={`space-y-5 transition-opacity duration-200 ${loading ? "opacity-60" : ""}`}
+        >
           {/* Hero Pendapatan/Kerugian Bersih (ramping lg:col-span-4) + 2-Row Companion Grid Proporsional */}
           <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
             <MotionCard index={0} className="lg:col-span-4">
@@ -901,7 +872,7 @@ export default function KeuntunganReportClient({
               </section>
             </MotionSection>
           )}
-        </>
+        </div>
       )}
       <FinanceDetailDrawer target={detail} onClose={closeDetail} />
     </div>

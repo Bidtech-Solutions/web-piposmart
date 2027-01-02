@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 
 import { CardWatermark } from "@/components/dashboard/LaundryWatermark";
+import PlanActiveDialog, { loadPlanActivation, type PlanActivation } from "@/components/dashboard/PlanActiveDialog";
 import PaymentMethodLogo from "@/components/dashboard/PaymentMethodLogo";
 import {
   dashFetch,
@@ -345,6 +346,7 @@ function SubscriptionQuickModalBody({
 
   // Active order step (after creating or resuming order)
   const [activeOrder, setActiveOrder] = useState<QuickPaymentOrder | null>(null);
+  const [activation, setActivation] = useState<PlanActivation | null>(null);
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [proofNote, setProofNote] = useState("");
   const [copiedKey, setCopiedKey] = useState("");
@@ -600,11 +602,16 @@ function SubscriptionQuickModalBody({
         setActiveOrder(updated);
         if (nextAcc) setAccess(nextAcc);
         if (updated.status.toUpperCase() === "PAID") {
-          notify(
-            updated.kind.toUpperCase() === "TOPUP"
-              ? "Pembayaran diterima! Saldo Anda telah bertambah."
-              : "Pembayaran diterima! Paket membership berhasil diaktifkan.",
-          );
+          if (updated.kind.toUpperCase() === "TOPUP") {
+            notify("Pembayaran diterima! Saldo Anda telah bertambah.");
+          } else {
+            setActivation(
+              await loadPlanActivation(updated.outlet_id, outletName ?? "", {
+                planName: plans.find((p) => p.code === updated.plan_code)?.nama ?? "",
+                months: updated.kind.toUpperCase() === "UPGRADE" ? null : updated.duration_months || null,
+              }),
+            );
+          }
           await loadData();
           onChanged?.();
         } else if (!silent) {
@@ -619,7 +626,7 @@ function SubscriptionQuickModalBody({
         if (!silent) setBusy(false);
       }
     },
-    [loadData, notify, onChanged],
+    [loadData, notify, onChanged, outletName, plans],
   );
 
   // Auto-sync saat pengguna kembali ke tab browser setelah bayar di Duitku
@@ -676,7 +683,12 @@ function SubscriptionQuickModalBody({
             kind: activeKind,
           }),
         });
-        notify(`Paket ${selectedPlan.nama} berhasil diaktifkan dengan Saldo!`);
+        setActivation(
+          await loadPlanActivation(outletId, outletName ?? "", {
+            planName: selectedPlan.nama,
+            months: activeKind === "UPGRADE" ? null : selectedProduct.duration_months,
+          }),
+        );
         onChanged?.();
         await loadData();
         return;
@@ -842,11 +854,11 @@ function SubscriptionQuickModalBody({
 
   const bannerTitle =
     access?.status === "ACTIVE"
-      ? `Paket ${access.plan_nama} · Aktif`
+      ? `Sudah Berlangganan · Paket ${access.plan_nama}`
       : access?.status === "TRIAL"
-        ? "Masa Trial Aktif"
+        ? "Belum Berlangganan · Masa Trial"
         : access?.status === "EXPIRED"
-          ? "Membership Berakhir"
+          ? "Langganan Berakhir"
           : "Status Paket";
 
   const bannerSub =
@@ -1571,7 +1583,7 @@ function SubscriptionQuickModalBody({
                 onClick={() => void handleRefreshOrder(activeOrder)}
                 className="inline-flex min-w-[160px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-800 hover:border-brand/40 disabled:opacity-50"
               >
-                <RefreshCw className={`h-3.5 w-3.5 ${busy ? "animate-spin" : ""}`} />
+                <RefreshCw className={`h-4 w-4 ${busy ? "animate-spin" : ""}`} />
                 Cek Status
               </button>
             </>
@@ -1637,6 +1649,9 @@ function SubscriptionQuickModalBody({
           )}
         </div>
       </motion.div>
+
+      {/* Setelah paket aktif, "Selesai" sekaligus menutup pop-up ini */}
+      <PlanActiveDialog activation={activation} onClose={onClose} />
     </div>
   );
 }

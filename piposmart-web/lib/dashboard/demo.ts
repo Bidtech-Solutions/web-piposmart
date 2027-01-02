@@ -2124,6 +2124,9 @@ export function handleDemoApiRequest(params: {
           { id: "dis-1", nama: "Promo Member Baru 15%", tipe: "Persen", nilai: 15, jadwal_tipe: "rentang_tanggal", tanggal_mulai: ymdDaysAgo(10), tanggal_akhir: ymdDaysAgo(-20), status: 1 },
           { id: "dis-2", nama: "Potongan Cuci > 10 Kg", tipe: "Nominal", nilai: 10_000, jadwal_tipe: "rentang_tanggal", tanggal_mulai: ymdDaysAgo(30), tanggal_akhir: ymdDaysAgo(-30), status: 1 },
           { id: "dis-3", nama: "Diskon Jumat Berkah", tipe: "Persen", nilai: 10, jadwal_tipe: "hari_berulang", hari: "5", status: 1 },
+          { id: "dis-4", nama: "Promo Gajian", tipe: "Persen", nilai: 12.5, jadwal_tipe: "rentang_tanggal", tanggal_mulai: ymdDaysAgo(-20), tanggal_akhir: ymdDaysAgo(-30), status: 1 },
+          { id: "dis-5", nama: "Diskon Karyawan", tipe: "Nominal", nilai: 5_000, jadwal_tipe: "rentang_tanggal", tanggal_mulai: ymdDaysAgo(60), tanggal_akhir: ymdDaysAgo(-60), status: 0 },
+          { id: "dis-6", nama: "Promo Akhir Tahun", tipe: "Persen", nilai: 20, jadwal_tipe: "rentang_tanggal", tanggal_mulai: ymdDaysAgo(25), tanggal_akhir: ymdDaysAgo(2), status: 1 },
         ],
       },
     };
@@ -2162,12 +2165,12 @@ export function handleDemoApiRequest(params: {
           summary: { total: 24, incoming: 7, outgoing: 15, adjustments: 2, purchase_total: 1_850_000 },
           inventory_value: 3_420_000,
           top_items: [
-            { item_id: "inv-1", item_name: "Deterjen Liquid Low Foam", category_name: "Chemical", unit: "Liter", outgoing_count: 8, outgoing_quantity: 26 },
-            { item_id: "inv-3", item_name: "Plastik Packing 40x60", category_name: "Kemasan", unit: "Pcs", outgoing_count: 5, outgoing_quantity: 180 },
+            { item_id: "inv-1", item_name: "Deterjen Liquid Low Foam", item_status: 1, category_name: "Chemical", unit: "Liter", outgoing_count: 8, outgoing_quantity: 26 },
+            { item_id: "inv-3", item_name: "Plastik Packing 40x60", item_status: 1, category_name: "Kemasan", unit: "Pcs", outgoing_count: 5, outgoing_quantity: 180 },
           ],
           category_units: [
-            { category_name: "Chemical", unit: "Liter", activity_count: 12, incoming_quantity: 40, outgoing_quantity: 26 },
-            { category_name: "Kemasan", unit: "Pcs", activity_count: 7, incoming_quantity: 300, outgoing_quantity: 180 },
+            { category_name: "Chemical", unit: "Liter", activity_count: 12, incoming_count: 3, outgoing_count: 8, adjustment_count: 1, incoming_quantity: 40, outgoing_quantity: 26 },
+            { category_name: "Kemasan", unit: "Pcs", activity_count: 7, incoming_count: 2, outgoing_count: 5, adjustment_count: 0, incoming_quantity: 300, outgoing_quantity: 180 },
           ],
         },
       },

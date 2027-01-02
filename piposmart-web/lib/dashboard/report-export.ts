@@ -40,6 +40,10 @@ export type ExportReportPayload = {
   tableSubtitle?: string;
   summary?: ExportSummaryItem[];
   pairedSummary?: ExportPairedRow[];
+  /** Judul kolom kiri & kanan ringkasan (PDF), mis. Rincian Keuangan / Rincian Transaksi. */
+  pairedHeadings?: [string, string];
+  /** Sama seperti mobile: tegak, kecuali laporan yang memang mendatar. */
+  landscape?: boolean;
   headers: string[];
   rows: (string | number | null | undefined)[][];
   leftAlignedColumns?: number[];
@@ -99,6 +103,11 @@ function sanitizeSheetName(name: string): string {
 function sanitizePdfText(raw: string, fallback = "-"): string {
   const cleaned = raw.replace(/\s+/g, " ").trim();
   return cleaned || fallback;
+}
+
+/** Isi sel PDF; spasi setelah "Rp" dikunci supaya nominal tidak patah dua baris. */
+function pdfCell(v: string | number | null | undefined): string {
+  return v === null || v === undefined ? "—" : String(v).replace(/^([+-]?Rp) /, "$1\u00a0");
 }
 
 function formatPrintedAt(): string {
@@ -249,7 +258,7 @@ export async function exportReportToExcel(payload: ExportReportPayload) {
   workbook.created = new Date();
 
   const sheet = workbook.addWorksheet(sanitizeSheetName(payload.title));
-  const totalColumns = Math.max(payload.headers.length, 6);
+  const totalColumns = Math.max(payload.headers.length, ...(payload.extraTables ?? []).map((t) => t.headers.length), 6);
   const lastCol = totalColumns; // 1-indexed di ExcelJS
 
   const setMergedRow = (
@@ -309,7 +318,7 @@ export async function exportReportToExcel(payload: ExportReportPayload) {
     1,
     lastCol,
     `${DEFAULT_APP_NAME}  |  ${payload.title}`,
-    { bold: true, size: 16, colorHex: "#FFFFFF", bgHex: PALETTE.deepRed, hAlign: "left" },
+    { bold: true, size: 18, colorHex: "#FFFFFF", bgHex: PALETTE.deepRed, hAlign: "left" },
     32,
   );
   r++;
@@ -320,7 +329,7 @@ export async function exportReportToExcel(payload: ExportReportPayload) {
     1,
     lastCol,
     sanitizePdfText(payload.outletName ?? "", DEFAULT_APP_NAME),
-    { bold: true, size: 13, colorHex: "#FFFFFF", bgHex: PALETTE.primaryRed, hAlign: "left" },
+    { bold: true, size: 14, colorHex: "#FFFFFF", bgHex: PALETTE.primaryRed, hAlign: "left" },
     24,
   );
   r++;
@@ -722,11 +731,12 @@ export async function createReportPdfBlob(
   ]);
 
   const base = stripExt(payload.filename);
-  const landscape = payload.headers.length > 5;
+  const landscape = payload.landscape ?? false;
   const doc = new jsPDF({
     orientation: landscape ? "landscape" : "portrait",
     unit: "mm",
     format: "a4",
+    compress: true,
   });
 
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -911,6 +921,15 @@ export async function createReportPdfBlob(
     const rowH = 7;
     const lineRgb = hexToRgb(PALETTE.thinLine);
 
+    if (payload.pairedHeadings) {
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10.5);
+      doc.setTextColor(...hexToRgb(PALETTE.ink));
+      doc.text(payload.pairedHeadings[0], marginX + 0.5, y + 3.5);
+      doc.text(payload.pairedHeadings[1], marginX + colW + 3.5, y + 3.5);
+      y += 6;
+    }
+
     for (const pair of payload.pairedSummary) {
       if (y + rowH > pageHeight - 18) {
         doc.addPage();
@@ -1003,7 +1022,7 @@ export async function createReportPdfBlob(
       autoTable(doc, {
         startY: y,
         head: [payload.headers],
-        body: payload.rows.map((r) => r.map((v) => (v === null || v === undefined ? "—" : String(v)))),
+        body: payload.rows.map((r) => r.map(pdfCell)),
         theme: "grid",
         margin: { left: marginX, right: marginX, bottom: 16 },
         headStyles: {
@@ -1098,7 +1117,7 @@ export async function createReportPdfBlob(
         autoTable(doc, {
           startY: y,
           head: [extra.headers],
-          body: extra.rows.map((r) => r.map((v) => (v === null || v === undefined ? "—" : String(v)))),
+          body: extra.rows.map((r) => r.map(pdfCell)),
           theme: "grid",
           margin: { left: marginX, right: marginX, bottom: 16 },
           headStyles: {

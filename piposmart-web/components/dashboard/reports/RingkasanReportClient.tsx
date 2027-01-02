@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 
+import { useFirstLoad } from "@/lib/dashboard/use-first-load";
+import PageHeader from "@/components/dashboard/PageHeader";
 import { AnalyticsSkeleton } from "@/components/dashboard/charts/AnalyticsSkeleton";
 import { useDashboard } from "@/components/dashboard/DashboardContext";
 import { SlidingSegmentedControl } from "@/components/dashboard/DashboardMotion";
@@ -81,6 +83,8 @@ export default function RingkasanReportClient() {
   const [loadingSummary, setLoadingSummary] = useState(canSummary);
   const [points, setPoints] = useState<Row[]>([]);
   const [loadingChart, setLoadingChart] = useState(canChart);
+  const firstSummary = useFirstLoad(loadingSummary);
+  const firstChart = useFirstLoad(loadingChart);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -190,22 +194,19 @@ export default function RingkasanReportClient() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">Ringkasan</h1>
-          <p className="text-xs font-medium text-slate-500">
-            Kondisi usaha hari ini dan perkembangan bisnis outlet.
-          </p>
-        </div>
+      <PageHeader
+        title="Ringkasan"
+        subtitle="Kondisi usaha hari ini dan perkembangan bisnis outlet."
+      >
         <button
           type="button"
           onClick={() => setNonce((n) => n + 1)}
           aria-label="Muat ulang"
-          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
+          className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
         >
           <RefreshCw className={`h-4 w-4 ${loadingSummary || loadingChart ? "animate-spin" : ""}`} />
         </button>
-      </div>
+      </PageHeader>
 
       {error && (
         <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800">
@@ -227,7 +228,7 @@ export default function RingkasanReportClient() {
             <span className="text-xs font-bold text-slate-500">{formatDateID(today)}</span>
           </div>
 
-          {loadingSummary ? (
+          {firstSummary ? (
             <AnalyticsSkeleton cards={4} withChart={false} withTable={false} />
           ) : (
             <>
@@ -323,7 +324,7 @@ export default function RingkasanReportClient() {
             </div>
           </div>
 
-          {loadingChart ? (
+          {firstChart ? (
             <div className="flex h-56 items-center justify-center text-xs font-medium text-slate-500">
               Memuat grafik...
             </div>
@@ -333,7 +334,9 @@ export default function RingkasanReportClient() {
               <div className="mt-1 text-xs font-medium text-slate-500">Belum ada aktivitas pada periode ini.</div>
             </div>
           ) : (
-            <div className="mt-4 flex flex-col items-center gap-6 md:flex-row md:justify-center">
+            <div
+              className={`mt-4 flex flex-col items-center gap-6 transition-opacity duration-200 md:flex-row md:justify-center ${loadingChart ? "opacity-60" : ""}`}
+            >
               <div className="relative h-52 w-52 shrink-0">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>

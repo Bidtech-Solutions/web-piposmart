@@ -5,16 +5,17 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Banknote,
-  CalendarDays,
   History,
   RefreshCw,
-  RotateCcw,
   Scale,
   Search,
   Undo2,
   Users,
 } from "lucide-react";
 
+import { useFirstLoad } from "@/lib/dashboard/use-first-load";
+import { FilterBar, FilterReset, PeriodFilter } from "@/components/dashboard/FilterBar";
+import PageHeader from "@/components/dashboard/PageHeader";
 import { AnalyticsSkeleton } from "@/components/dashboard/charts/AnalyticsSkeleton";
 import ExportMenuButton from "@/components/dashboard/charts/ExportMenuButton";
 import { useDashboard } from "@/components/dashboard/DashboardContext";
@@ -26,15 +27,12 @@ import {
 import { CardWatermark } from "@/components/dashboard/LaundryWatermark";
 import PaymentMethodLogo from "@/components/dashboard/PaymentMethodLogo";
 import {
-  clampDateRangeMax2Years,
   dashFetch,
   extractList,
   formatDateID,
   formatDateTimeID,
   formatNumber,
   formatRp,
-  getTodayYmd,
-  getTwoYearsAgoYmd,
   pickNumber,
   pickString,
   rangeFromPreset,
@@ -44,14 +42,6 @@ import type { ExportReportPayload } from "@/lib/dashboard/report-export";
 
 const CARD_SHADOW_CLS =
   "shadow-[0_2px_10px_-3px_rgba(15,23,42,0.08),0_4px_14px_-6px_rgba(15,23,42,0.06)]";
-
-const PERIOD_PRESETS = [
-  { id: "today", label: "Hari Ini" },
-  { id: "week", label: "Minggu Ini" },
-  { id: "month", label: "Bulan Ini" },
-  { id: "year", label: "Tahun Ini" },
-  { id: "custom", label: "Rentang Tanggal" },
-] as const;
 
 const ACTIVITY_TABS = [
   { id: "", label: "Semua" },
@@ -72,6 +62,8 @@ type DepositEntry = {
   depositType: string;
   amount: number;
   paidAmount: number;
+  discountAmount: number;
+  balanceBefore: number;
   balanceAfter: number;
   customerName: string;
   referenceId: string;
@@ -103,6 +95,14 @@ function activityLabel(type: string): { label: string; cls: string } {
   return { label: type || "Aktivitas", cls: "bg-slate-100 text-slate-700" };
 }
 
+// Sebutan aktivitas di file ekspor, sama dengan Riwayat Deposit di mobile.
+const MOBILE_ACTIVITY: Record<string, string> = {
+  TOP_UP: "Top Up",
+  CORRECTION: "Koreksi",
+  REFUND: "Pengembalian",
+  USAGE_REVERSAL: "Pembatalan Pemakaian",
+};
+
 function parseDepositEntry(row: Record<string, unknown>, idx: number): DepositEntry {
   const rawAct = pickString(row, ["activity_type", "entry_type", "jenis"], "").toUpperCase();
   const activityType = rawAct === "TOPUP" ? "TOP_UP" : rawAct;
@@ -114,6 +114,8 @@ function parseDepositEntry(row: Record<string, unknown>, idx: number): DepositEn
     depositType,
     amount: pickNumber(row, ["amount", "nominal", "jumlah"]),
     paidAmount: pickNumber(row, ["paid_amount", "total_bayar"]),
+    discountAmount: pickNumber(row, ["discount_amount"]),
+    balanceBefore: pickNumber(row, ["balance_before"]),
     balanceAfter: pickNumber(row, ["balance_after", "saldo_akhir"]),
     customerName: pickString(row, ["customer_name", "pelanggan_nama", "pelanggan"], "Pelanggan"),
     referenceId: pickString(row, ["reference_id", "invoice"], ""),
@@ -141,6 +143,7 @@ export default function DepositReportClient({
   const [nonce, setNonce] = useState(0);
 
   const [loading, setLoading] = useState(true);
+  const firstLoad = useFirstLoad(loading);
   const [error, setError] = useState("");
   const [reportRaw, setReportRaw] = useState<Record<string, unknown> | null>(null);
 
@@ -199,9 +202,9 @@ export default function DepositReportClient({
     };
   }, [reportRaw]);
 
-  const filteredEntries = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return parsed.entries.filter((e) => {
+  const matchesFilter = useCallback(
+    (e: DepositEntry): boolean => {
+      const q = searchQuery.trim().toLowerCase();
       if (activityFilter && e.activityType !== activityFilter) return false;
       if (typeFilter && e.depositType !== typeFilter) return false;
       if (
@@ -213,8 +216,11 @@ export default function DepositReportClient({
         return false;
       }
       return true;
-    });
-  }, [activityFilter, parsed.entries, searchQuery, typeFilter]);
+    },
+    [activityFilter, searchQuery, typeFilter],
+  );
+
+  const filteredEntries = useMemo(() => parsed.entries.filter(matchesFilter), [matchesFilter, parsed.entries]);
 
   const periodRangeLabel = useMemo(
     () => (startDate === endDate ? formatDateID(startDate) : `${formatDateID(startDate)} - ${formatDateID(endDate)}`),
@@ -222,7 +228,7 @@ export default function DepositReportClient({
   );
 
   // Export PDF & Excel 100% sesuai deposit_report_screen.dart mobile
-  const buildExportPayload = useCallback((): ExportReportPayload => {
+  const buildExportPayload = useCallback((entries: DepositEntry[]): ExportReportPayload => {
     const filterParts = [
       activityFilter ? `Aktivitas: ${activityLabel(activityFilter).label}` : "",
       typeFilter ? `Tipe: ${typeFilter}` : "",
@@ -235,12 +241,13 @@ export default function DepositReportClient({
       periodLabel: periodRangeLabel,
       filterLabel: filterParts.join(" | ") || "Semua Aktivitas",
       summary: [
+        { label: "Total Top Up Deposit", value: formatRp(parsed.totalTopUpRupiah) },
         { label: "Total Deposit Nominal", value: formatRp(parsed.currentRupiah) },
         { label: "Total Deposit Satuan", value: formatKg(parsed.currentKg) },
         { label: "Pelanggan Aktif", value: formatNumber(parsed.customersActive) },
       ],
       tableTitle: "Rincian Deposit",
-      tableSubtitle: "Nilai top up, penggunaan, dan refund deposit.",
+      tableSubtitle: "Nilai top up, penggunaan, dan refund.",
       leftAlignedColumns: [0, 1],
       headers: ["Kelompok", "Keterangan", "Nilai"],
       rows: [
@@ -253,28 +260,85 @@ export default function DepositReportClient({
         ["Refund Deposit", "Refund Deposit (Rp)", formatRp(parsed.totalRefundRupiah)],
         ["Refund Deposit", "Refund Deposit (Kg)", formatKg(parsed.totalRefundKg)],
       ],
-      extraTables:
-        filteredEntries.length > 0
-          ? [
-              {
-                title: "Riwayat Aktivitas Deposit",
-                headers: ["Tanggal", "Pelanggan", "Aktivitas", "Jumlah", "Saldo Akhir", "Metode"],
-                leftAlignedColumns: [1, 2],
-                rows: filteredEntries.map((e) => [
-                  e.createdAt ? formatDateID(e.createdAt) : "—",
-                  e.customerName,
-                  activityLabel(e.activityType).label,
-                  e.depositType === "KG" ? formatKg(e.amount) : formatRp(e.amount),
-                  e.depositType === "KG" ? formatKg(e.balanceAfter) : formatRp(e.balanceAfter),
-                  e.paymentMethod,
-                ]),
-              },
-            ]
-          : undefined,
+      extraTables: [
+        {
+          title: "Aktivitas dalam Periode",
+          subtitle: "Mutasi deposit pada rentang yang dipilih.",
+          headers: ["Aktivitas", "Rupiah", "Kiloan"],
+          rows: [
+            ["Top Up", formatRp(parsed.totalTopUpRupiah), formatKg(parsed.totalTopUpKg)],
+            ["Pemakaian", formatRp(parsed.totalUsageRupiah), formatKg(parsed.totalUsageKg)],
+            ["Pengembalian", formatRp(parsed.totalRefundRupiah), formatKg(parsed.totalRefundKg)],
+          ],
+        },
+        {
+          title: "Mutasi Deposit",
+          subtitle: "Seluruh aktivitas yang sesuai filter aktif.",
+          headers: [
+            "Waktu",
+            "Pelanggan",
+            "Aktivitas",
+            "Jenis",
+            "Nilai",
+            "Saldo Sebelum",
+            "Saldo Setelah",
+            "Kas Masuk",
+            "Diskon",
+          ],
+          leftAlignedColumns: [0, 1],
+          emptyText: "Belum ada aktivitas deposit pada periode ini",
+          rows: entries.map((e) => {
+            const money = (n: number) => (e.depositType === "KG" ? formatKg(n) : formatRp(n));
+            const cashIn = e.activityType === "TOP_UP" || e.activityType === "CORRECTION";
+            const sign =
+              e.activityType === "TOP_UP" ||
+              e.activityType === "USAGE_REVERSAL" ||
+              (e.activityType === "CORRECTION" && e.amount >= 0)
+                ? "+"
+                : e.activityType === "CORRECTION"
+                  ? ""
+                  : "-";
+            return [
+              e.createdAt ? formatDateTimeID(e.createdAt) : "-",
+              e.customerName,
+              MOBILE_ACTIVITY[e.activityType] ?? "Pemakaian",
+              e.depositType === "KG" ? "Kiloan" : "Rupiah",
+              `${sign}${money(e.amount)}`,
+              money(e.balanceBefore),
+              money(e.balanceAfter),
+              cashIn ? formatRp(e.paidAmount) : "-",
+              e.discountAmount > 0 ? formatRp(e.discountAmount) : "-",
+            ];
+          }),
+        },
+      ],
     };
-  }, [activeOutlet?.name, activityFilter, endDate, filteredEntries, parsed, periodRangeLabel, startDate, typeFilter]);
+  }, [activeOutlet?.name, activityFilter, endDate, parsed, periodRangeLabel, startDate, typeFilter]);
 
-  const exportPayload = useMemo(() => buildExportPayload(), [buildExportPayload]);
+  const exportPayload = useMemo(
+    () => buildExportPayload(filteredEntries),
+    [buildExportPayload, filteredEntries],
+  );
+
+  // Layar hanya memuat 100 aktivitas pertama; file ekspor memuat semuanya.
+  const prepareExportPayload = useCallback(async (): Promise<ExportReportPayload> => {
+    const all = [...parsed.entries];
+    for (let page = 2; page <= 50 && all.length < parsed.totalEntries; page++) {
+      const qs = new URLSearchParams({
+        start_date: startDate,
+        end_date: endDate,
+        page: String(page),
+        limit: "100",
+      });
+      if (activityFilter) qs.set("activity_type", activityFilter);
+      if (typeFilter) qs.set("deposit_type", typeFilter);
+      const res = await dashFetch<Record<string, unknown>>(`finance/report-deposit?${qs.toString()}`);
+      const batch = extractList<Record<string, unknown>>(res?.list ?? res?.entries ?? res?.items ?? []);
+      if (batch.length === 0) break;
+      all.push(...batch.map((row, i) => parseDepositEntry(row, all.length + i)));
+    }
+    return buildExportPayload(all.filter(matchesFilter));
+  }, [activityFilter, buildExportPayload, endDate, matchesFilter, parsed, startDate, typeFilter]);
 
   const hasActiveFilter = Boolean(activityFilter || typeFilter || searchQuery.trim() || preset !== "today");
 
@@ -289,28 +353,23 @@ export default function DepositReportClient({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header Clean */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">
-            Laporan Deposit
-          </h1>
-          {reportSwitcher}
-        </div>
-
-        <div className="flex items-center gap-2">
-          <ExportMenuButton payload={exportPayload} disabled={loading} />
-          <button
-            type="button"
-            onClick={() => setNonce((n) => n + 1)}
-            aria-label="Muat ulang"
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
-          >
-            <RefreshCw className={`h-4 w-4 transition-transform duration-300 ${loading ? "animate-spin" : ""}`} />
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Laporan Deposit"
+        subtitle="Saldo deposit pelanggan, top up, pemakaian, dan refund."
+      >
+        {reportSwitcher}
+        <ExportMenuButton payload={exportPayload} preparePayload={prepareExportPayload} disabled={loading} />
+        <button
+          type="button"
+          onClick={() => setNonce((n) => n + 1)}
+          aria-label="Muat ulang"
+          className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
+        >
+          <RefreshCw className={`h-4 w-4 transition-transform duration-300 ${loading ? "animate-spin" : ""}`} />
+        </button>
+      </PageHeader>
 
       {error && (
         <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800">
@@ -318,10 +377,13 @@ export default function DepositReportClient({
         </div>
       )}
 
-      {loading ? (
+      {firstLoad ? (
         <AnalyticsSkeleton cards={4} withChart={false} withTable />
       ) : (
-        <>
+        <div
+          aria-busy={loading}
+          className={`space-y-5 transition-opacity duration-200 ${loading ? "opacity-60" : ""}`}
+        >
           {/* BLOK 1: HERO SALDO DEPOSIT AKTIF (RAMPING lg:col-span-4) + KARTU PENDAMPING PROPORSIONAL */}
           <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
             <MotionCard index={0} className="lg:col-span-4">
@@ -534,71 +596,23 @@ export default function DepositReportClient({
           <MotionSection delay={0.14}>
             <div className="space-y-3">
               {/* Periode juga menentukan angka ringkasan di atas */}
-              <div className="flex flex-wrap items-center gap-2">
-                <SlidingSegmentedControl
-                  layoutId="deposit-period-pill"
-                  variant="brand"
-                  options={PERIOD_PRESETS}
-                  value={preset === "7d" || preset === "30d" ? "week" : preset}
-                  onChange={(next) => {
-                    if (next === "custom") {
-                      setPreset("custom");
-                    } else {
-                      const r = rangeFromPreset(next);
+              <FilterBar
+                start={
+                  <PeriodFilter
+                    layoutId="deposit-period"
+                    preset={preset}
+                    startDate={startDate}
+                    endDate={endDate}
+                    onChange={(next, from, to) => {
                       setPreset(next);
-                      setStartDate(r.startDate);
-                      setEndDate(r.endDate);
-                    }
-                  }}
-                />
-                <span className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/85 bg-white h-9 px-2.5 shadow-2xs text-xs font-bold text-slate-700">
-                  <CalendarDays className="h-3.5 w-3.5 text-brand" />
-                  <span>{periodRangeLabel}</span>
-                </span>
-                {hasActiveFilter && (
-                  <button
-                    type="button"
-                    onClick={resetFilters}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-slate-200 bg-white h-9 px-2.5 text-xs font-semibold text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    <span>Reset</span>
-                  </button>
-                )}
-              </div>
-
-              {preset === "custom" && (
-                <div className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 min-h-9 px-3 py-1 text-xs">
-                  <span className="font-bold text-slate-600">Rentang (maks. 2 tahun):</span>
-                  <input
-                    type="date"
-                    aria-label="Tanggal mulai"
-                    value={startDate}
-                    min={getTwoYearsAgoYmd()}
-                    max={getTodayYmd()}
-                    onChange={(e) => {
-                      const clamped = clampDateRangeMax2Years(e.target.value, endDate, "start");
-                      setStartDate(clamped.startDate);
-                      setEndDate(clamped.endDate);
+                      setStartDate(from);
+                      setEndDate(to);
                     }}
-                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-brand"
                   />
-                  <span className="font-semibold text-slate-400">s/d</span>
-                  <input
-                    type="date"
-                    aria-label="Tanggal selesai"
-                    value={endDate}
-                    min={getTwoYearsAgoYmd()}
-                    max={getTodayYmd()}
-                    onChange={(e) => {
-                      const clamped = clampDateRangeMax2Years(startDate, e.target.value, "end");
-                      setStartDate(clamped.startDate);
-                      setEndDate(clamped.endDate);
-                    }}
-                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-brand"
-                  />
-                </div>
-              )}
+                }
+              >
+                <FilterReset show={hasActiveFilter} onClick={resetFilters} />
+              </FilterBar>
 
               <section className={`overflow-hidden rounded-2xl border border-slate-200/80 bg-white ${CARD_SHADOW_CLS}`}>
                 <div className="space-y-3 border-b border-slate-100 p-5">
@@ -624,7 +638,7 @@ export default function DepositReportClient({
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Cari pelanggan / catatan..."
-                        className="w-full rounded-xl border border-slate-200 bg-slate-50 h-9 pl-8 pr-3 text-xs font-medium text-slate-900 outline-none focus:border-brand focus:bg-white"
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50 h-10 pl-8 pr-3 text-xs font-medium text-slate-900 outline-none focus:border-brand focus:bg-white"
                       />
                     </div>
                   </div>
@@ -722,7 +736,7 @@ export default function DepositReportClient({
               </section>
             </div>
           </MotionSection>
-        </>
+        </div>
       )}
     </div>
   );

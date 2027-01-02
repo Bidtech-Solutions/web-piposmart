@@ -12,6 +12,8 @@ export type DashboardUser = {
   photo?: string;
   roleName?: string;
   isDemo?: boolean;
+  /** Karyawan yang diberi akses ke cabang lain. */
+  extraOutletAccess?: boolean;
   permissions: PermissionMap;
 };
 
@@ -105,7 +107,7 @@ export function canAccess(
   if (isOwnerUser(user)) return true;
   const actions = user.permissions[moduleName];
   if (!actions) return false;
-  return actions.includes("*") || actions.includes(action);
+  return actions.includes("*") || actions.includes("all") || actions.includes(action);
 }
 
 export function canAny(
@@ -143,4 +145,30 @@ export function canReadServices(user: Pick<DashboardUser, "actorType" | "permiss
     canAccess(user, "parfum", "read") ||
     canAccess(user, "diskon", "read")
   );
+}
+
+export function canOpenOutlets(
+  user: Pick<DashboardUser, "actorType" | "permissions" | "extraOutletAccess"> | null | undefined,
+): boolean {
+  return isOwnerUser(user) || Boolean(user?.extraOutletAccess);
+}
+
+type EmployeeAccess = Pick<DashboardUser, "permissions" | "roleName" | "extraOutletAccess">;
+
+/** Izin terbaru karyawan dari /auth/me (bukan dari token, yang isinya izin saat login). */
+export function readEmployeeAccess(me: Record<string, unknown> | null | undefined): EmployeeAccess {
+  const role = (me?.role ?? {}) as Record<string, unknown>;
+  return {
+    permissions: parsePermissions(role.permission),
+    roleName: String(role.nama ?? "Pegawai"),
+    extraOutletAccess: Boolean(me?.has_extra_outlet_access || me?.all_outlet_access),
+  };
+}
+
+/** Sidik jari izin: berubah hanya bila izin, role, atau akses cabang berubah. */
+export function accessFingerprint(a: EmployeeAccess): string {
+  const perms = Object.keys(a.permissions)
+    .sort()
+    .map((k) => `${k}:${[...a.permissions[k]].sort().join(",")}`);
+  return [a.roleName ?? "", a.extraOutletAccess ? "1" : "0", ...perms].join("|");
 }

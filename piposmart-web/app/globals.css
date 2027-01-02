@@ -452,101 +452,99 @@ html.dark .dash-canvas {
   color: #f1f5f9;
 }
 
-/* Permukaan kartu, sidebar, header, modal, dan input dashboard dalam mode gelap */
-html.dark .dash-canvas .payment-logo-chip {
+/* Mode gelap dashboard & login: variabel warna Tailwind dibalik, jadi semua varian
+   (bg-slate-50/45, hover:bg-slate-100/70, divide-*, border-*) ikut berubah tanpa
+   didaftar satu per satu. Warna terang = latar, warna 600-950 = teks. */
+html.dark :is(.dash-canvas, .dash-auth) {
+  color-scheme: dark;
+  --color-slate-50: #19243c;
+  --color-slate-100: #1e2b47;
+  --color-slate-200: #2a3a5b;
+  --color-slate-300: #3c4e72;
+  --color-slate-400: #8595af;
+  --color-slate-500: #9aa8bf;
+  --color-slate-600: #afbbce;
+  --color-slate-700: #cbd5e1;
+  --color-slate-800: #e6ebf2;
+  --color-slate-900: #f1f5f9;
+  --color-slate-950: #f8fafc;
+  --color-rose-50: color-mix(in srgb, #f43f5e 13%, #131c31); --color-rose-100: color-mix(in srgb, #f43f5e 22%, #131c31); --color-rose-200: color-mix(in srgb, #f43f5e 34%, #131c31); --color-rose-300: color-mix(in srgb, #f43f5e 48%, #131c31);
+  --color-rose-600: #fb7185; --color-rose-700: #fb7185; --color-rose-800: #fda4af; --color-rose-900: #fecdd3; --color-rose-950: #fecdd3;
+  --color-red-50: color-mix(in srgb, #ef4444 13%, #131c31); --color-red-100: color-mix(in srgb, #ef4444 22%, #131c31); --color-red-200: color-mix(in srgb, #ef4444 34%, #131c31); --color-red-300: color-mix(in srgb, #ef4444 48%, #131c31);
+  --color-red-600: #f87171; --color-red-700: #f87171; --color-red-800: #fca5a5; --color-red-900: #fecaca; --color-red-950: #fecaca;
+  --color-amber-50: color-mix(in srgb, #f59e0b 13%, #131c31); --color-amber-100: color-mix(in srgb, #f59e0b 22%, #131c31); --color-amber-200: color-mix(in srgb, #f59e0b 34%, #131c31); --color-amber-300: color-mix(in srgb, #f59e0b 48%, #131c31);
+  --color-amber-600: #fbbf24; --color-amber-700: #fbbf24; --color-amber-800: #fcd34d; --color-amber-900: #fde68a; --color-amber-950: #fde68a;
+  --color-yellow-50: color-mix(in srgb, #eab308 13%, #131c31); --color-yellow-100: color-mix(in srgb, #eab308 22%, #131c31); --color-yellow-200: color-mix(in srgb, #eab308 34%, #131c31); --color-yellow-300: color-mix(in srgb, #eab308 48%, #131c31);
+  --color-yellow-600: #facc15; --color-yellow-700: #facc15; --color-yellow-800: #fde047; --color-yellow-900: #fef08a; --color-yellow-950: #fef08a;
+  --color-orange-50: color-mix(in srgb, #f97316 13%, #131c31); --color-orange-100: color-mix(in srgb, #f97316 22%, #131c31); --color-orange-200: color-mix(in srgb, #f97316 34%, #131c31); --color-orange-300: color-mix(in srgb, #f97316 48%, #131c31);
+  --color-orange-600: #fb923c; --color-orange-700: #fb923c; --color-orange-800: #fdba74; --color-orange-900: #fed7aa; --color-orange-950: #fed7aa;
+  --color-emerald-50: color-mix(in srgb, #10b981 13%, #131c31); --color-emerald-100: color-mix(in srgb, #10b981 22%, #131c31); --color-emerald-200: color-mix(in srgb, #10b981 34%, #131c31); --color-emerald-300: color-mix(in srgb, #10b981 48%, #131c31);
+  --color-emerald-600: #34d399; --color-emerald-700: #34d399; --color-emerald-800: #6ee7b7; --color-emerald-900: #a7f3d0; --color-emerald-950: #a7f3d0;
+  --color-sky-50: color-mix(in srgb, #0ea5e9 13%, #131c31); --color-sky-100: color-mix(in srgb, #0ea5e9 22%, #131c31); --color-sky-200: color-mix(in srgb, #0ea5e9 34%, #131c31); --color-sky-300: color-mix(in srgb, #0ea5e9 48%, #131c31);
+  --color-sky-600: #38bdf8; --color-sky-700: #38bdf8; --color-sky-800: #7dd3fc; --color-sky-900: #bae6fd; --color-sky-950: #bae6fd;
+  --color-cyan-50: color-mix(in srgb, #06b6d4 13%, #131c31); --color-cyan-100: color-mix(in srgb, #06b6d4 22%, #131c31); --color-cyan-200: color-mix(in srgb, #06b6d4 34%, #131c31); --color-cyan-300: color-mix(in srgb, #06b6d4 48%, #131c31);
+  --color-cyan-600: #22d3ee; --color-cyan-700: #22d3ee; --color-cyan-800: #67e8f9; --color-cyan-900: #a5f3fc; --color-cyan-950: #a5f3fc;
+  --color-blue-50: color-mix(in srgb, #3b82f6 13%, #131c31); --color-blue-100: color-mix(in srgb, #3b82f6 22%, #131c31); --color-blue-200: color-mix(in srgb, #3b82f6 34%, #131c31); --color-blue-300: color-mix(in srgb, #3b82f6 48%, #131c31);
+  --color-blue-600: #60a5fa; --color-blue-700: #60a5fa; --color-blue-800: #93c5fd; --color-blue-900: #bfdbfe; --color-blue-950: #bfdbfe;
+  --color-indigo-50: color-mix(in srgb, #6366f1 13%, #131c31); --color-indigo-100: color-mix(in srgb, #6366f1 22%, #131c31); --color-indigo-200: color-mix(in srgb, #6366f1 34%, #131c31); --color-indigo-300: color-mix(in srgb, #6366f1 48%, #131c31);
+  --color-indigo-600: #818cf8; --color-indigo-700: #818cf8; --color-indigo-800: #a5b4fc; --color-indigo-900: #c7d2fe; --color-indigo-950: #c7d2fe;
+  --color-violet-50: color-mix(in srgb, #8b5cf6 13%, #131c31); --color-violet-100: color-mix(in srgb, #8b5cf6 22%, #131c31); --color-violet-200: color-mix(in srgb, #8b5cf6 34%, #131c31); --color-violet-300: color-mix(in srgb, #8b5cf6 48%, #131c31);
+  --color-violet-600: #a78bfa; --color-violet-700: #a78bfa; --color-violet-800: #c4b5fd; --color-violet-900: #ddd6fe; --color-violet-950: #ddd6fe;
+  --color-pink-50: color-mix(in srgb, #ec4899 13%, #131c31); --color-pink-100: color-mix(in srgb, #ec4899 22%, #131c31); --color-pink-200: color-mix(in srgb, #ec4899 34%, #131c31); --color-pink-300: color-mix(in srgb, #ec4899 48%, #131c31);
+  --color-pink-600: #f472b6; --color-pink-700: #f472b6; --color-pink-800: #f9a8d4; --color-pink-900: #fbcfe8; --color-pink-950: #fbcfe8;
+}
+
+/* Permukaan putih. `bg-white/10` dst. di atas kartu berwarna sengaja tidak diubah. */
+html.dark :is(.dash-canvas, .dash-auth) :is(.bg-white, .bg-white\/90, .bg-white\/95, .hover\:bg-white:hover, .focus\:bg-white:focus) {
+  background-color: #131c31;
+}
+html.dark :is(.dash-canvas, .dash-auth) .via-white {
+  --tw-gradient-via: #131c31;
+  --tw-gradient-via-stops: var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-via) var(--tw-gradient-via-position), var(--tw-gradient-to) var(--tw-gradient-to-position);
+}
+html.dark :is(.dash-canvas, .dash-auth) .to-white {
+  --tw-gradient-to: #131c31;
+}
+/* Pilihan aktif pada tombol geser: lebih terang dari relnya supaya kelihatan terpilih. */
+html.dark :is(.dash-canvas, .dash-auth) button > span.absolute.bg-white:first-child {
+  background-color: #2a3a5b;
+}
+html.dark :is(.dash-canvas, .dash-auth) .payment-logo-chip {
   background-color: #ffffff !important;
   border-color: rgba(255, 255, 255, 0.22) !important;
 }
 
-html.dark .dash-canvas .bg-white,
-html.dark .dash-canvas .bg-white\/95,
-html.dark .dash-canvas .bg-white\/90 {
-  background-color: #131c31 !important;
+/* Latar krem/merah muda yang ditulis sebagai kode warna. */
+html.dark :is(.dash-canvas, .dash-auth) :is([class*="bg-[#fef0f0]"], [class*="bg-[#fdecec]"], [class*="bg-[#fff8f8]"]) {
+  background-color: color-mix(in srgb, #e51418 17%, #131c31);
+}
+html.dark :is(.dash-canvas, .dash-auth) :is([class*="bg-[#f6f7fb]"], [class*="bg-[#f5f7fb]"]) {
+  background-color: #19243c;
 }
 
-html.dark .dash-canvas .bg-slate-50,
-html.dark .dash-canvas .bg-slate-50\/70,
-html.dark .dash-canvas .bg-slate-50\/75,
-html.dark .dash-canvas .bg-slate-50\/80,
-html.dark .dash-canvas .bg-slate-50\/60,
-html.dark .dash-canvas .bg-slate-100,
-html.dark .dash-canvas .bg-slate-100\/80 {
-  background-color: #1a2640 !important;
-}
+/* Warna pekat yang memang latar gelap atau tombol: tidak ikut dibalik. */
+html.dark :is(.dash-canvas, .dash-auth) .bg-slate-900 { background-color: #2a3a5b; }
+html.dark :is(.dash-canvas, .dash-auth) .hover\:bg-slate-800:hover { background-color: #3c4e72; }
+html.dark :is(.dash-canvas, .dash-auth) .bg-slate-900\/35 { background-color: rgba(2, 6, 23, 0.55); }
+html.dark :is(.dash-canvas, .dash-auth) :is(.bg-slate-900\/40, .bg-slate-900\/45, .bg-slate-900\/50) { background-color: rgba(2, 6, 23, 0.68); }
+html.dark :is(.dash-canvas, .dash-auth) [class*="shadow-slate-900"] { --tw-shadow-color: rgba(2, 6, 23, 0.6); }
+html.dark :is(.dash-canvas, .dash-auth) .bg-emerald-600 { background-color: #059669; }
+html.dark :is(.dash-canvas, .dash-auth) .hover\:bg-emerald-700:hover { background-color: #047857; }
+html.dark :is(.dash-canvas, .dash-auth) .bg-blue-600 { background-color: #2563eb; }
+html.dark :is(.dash-canvas, .dash-auth) .hover\:bg-blue-700:hover { background-color: #1d4ed8; }
 
-html.dark .dash-canvas .bg-\[\#fef0f0\],
-html.dark .dash-canvas .bg-rose-50,
-html.dark .dash-canvas .bg-rose-50\/40,
-html.dark .dash-canvas .bg-rose-50\/45,
-html.dark .dash-canvas .bg-rose-50\/50,
-html.dark .dash-canvas .bg-rose-50\/55,
-html.dark .dash-canvas .bg-rose-50\/60,
-html.dark .dash-canvas .bg-rose-50\/70,
-html.dark .dash-canvas .bg-rose-50\/80 {
-  background-color: rgba(229, 20, 24, 0.15) !important;
+/* Merah brand terlalu gelap untuk teks di atas navy. */
+html.dark :is(.dash-canvas, .dash-auth) :is(.text-brand, .hover\:text-brand:hover, .group:hover .group-hover\:text-brand) {
+  color: #ff6468;
 }
+html.dark :is(.dash-canvas, .dash-auth) .text-\[\#15803d\] { color: #4ade80; }
 
-html.dark .dash-canvas .bg-emerald-50,
-html.dark .dash-canvas .bg-emerald-50\/60,
-html.dark .dash-canvas .bg-emerald-50\/65 {
-  background-color: rgba(16, 185, 129, 0.14) !important;
+html.dark :is(.dash-canvas, .dash-auth) .dash-hero-tint {
+  background-image: linear-gradient(140deg, rgba(229, 20, 24, 0.12) 0%, #131c31 55%);
 }
-
-html.dark .dash-canvas .bg-blue-50,
-html.dark .dash-canvas .bg-blue-50\/70,
-html.dark .dash-canvas .bg-blue-50\/75 {
-  background-color: rgba(59, 130, 246, 0.15) !important;
-}
-
-html.dark .dash-canvas .bg-amber-50,
-html.dark .dash-canvas .bg-amber-50\/45,
-html.dark .dash-canvas .bg-amber-50\/55,
-html.dark .dash-canvas .bg-amber-50\/60,
-html.dark .dash-canvas .bg-amber-50\/70,
-html.dark .dash-canvas .bg-amber-50\/75,
-html.dark .dash-canvas .bg-amber-50\/80 {
-  background-color: rgba(245, 158, 11, 0.14) !important;
-}
-
-html.dark .dash-canvas .bg-sky-50,
-html.dark .dash-canvas .bg-violet-50,
-html.dark .dash-canvas .bg-cyan-50,
-html.dark .dash-canvas .bg-orange-50 {
-  background-color: rgba(148, 163, 184, 0.14) !important;
-}
-
-html.dark .dash-canvas .border-slate-100,
-html.dark .dash-canvas .border-slate-200,
-html.dark .dash-canvas .border-slate-200\/70,
-html.dark .dash-canvas .border-slate-200\/80,
-html.dark .dash-canvas .border-slate-200\/85,
-html.dark .dash-canvas .border-slate-200\/90,
-html.dark .dash-canvas .border-slate-300 {
-  border-color: #263554 !important;
-}
-
-html.dark .dash-canvas .divide-slate-100 > :not(:last-child),
-html.dark .dash-canvas .divide-slate-200 > :not(:last-child),
-html.dark .dash-canvas .divide-slate-200\/80 > :not(:last-child) {
-  border-color: #1f2d4a !important;
-}
-
-html.dark .dash-canvas .text-slate-900,
-html.dark .dash-canvas .text-slate-800 {
-  color: #f1f5f9 !important;
-}
-
-html.dark .dash-canvas .text-slate-700 {
-  color: #cbd5e1 !important;
-}
-
-html.dark .dash-canvas .text-slate-600,
-html.dark .dash-canvas .text-slate-500 {
-  color: #94a3b8 !important;
-}
-
-html.dark .dash-canvas .text-slate-400 {
-  color: #64748b !important;
+html.dark :is(.dash-canvas, .dash-auth) .dash-card-interactive:hover .dash-card-icon {
+  color: #ff6468;
+  background-color: color-mix(in srgb, #e51418 20%, #131c31);
 }
 
 html.dark .dash-canvas .dash-card-interactive {
@@ -562,12 +560,6 @@ html.dark .dash-canvas .dash-card-interactive:hover {
 
 html.dark .dash-canvas .dash-row-hover:hover {
   background-color: rgba(255, 255, 255, 0.04) !important;
-}
-
-html.dark .dash-canvas input,
-html.dark .dash-canvas select,
-html.dark .dash-canvas textarea {
-  color-scheme: dark;
 }
 
 /* Recharts dark mode contrast */
@@ -629,4 +621,491 @@ html.dark .tiptap-content h3 {
 
 html.dark .tiptap-content blockquote {
   color: #cbd5e1;
+}
+
+/* Garis waktu pada toast login; animasinya juga yang menutup toast. */
+@keyframes login-toast-timer {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+.login-toast-timer {
+  animation: login-toast-timer 5s linear forwards;
+}
+
+/* Ganti tema: tampilan baru melebar sebagai lingkaran dari tombolnya (lihat ThemeToggle). */
+html.theme-switching::view-transition-old(root),
+html.theme-switching::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html.theme-switching * {
+  transition: none !important;
+}
+@keyframes theme-icon-in {
+  from { transform: rotate(-120deg) scale(0.3); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.theme-icon-in {
+  animation: theme-icon-in 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .theme-icon-in { animation: none; }
+}
+
+/* Ruang scrollbar selalu disediakan supaya halaman dashboard tidak bergeser ke samping. */
+html:has(.dash-canvas) {
+  scrollbar-gutter: stable;
+}
+
+/* ============================================================================
+ * Panel sapaan Beranda: langit mengikuti waktu, terang & gelap
+ * ============================================================================ */
+.home-hero {
+  --hero-sky: linear-gradient(180deg, #8fd0fb 0%, #d9f0ff 75%);
+  --hero-hill: #a9dc94;
+  --hero-hill-far: #c6e9b8;
+  --hero-sun: #ffcc33;
+  --hero-sun-glow: rgba(255, 214, 82, 0.42);
+  --hero-cloud: #ffffff;
+  --hero-text: #0f172a;
+  --hero-accent: #d30f14;
+  --hero-sub: #334155;
+  background: var(--hero-sky);
+  box-shadow: 0 10px 26px -16px rgba(15, 23, 42, 0.35);
+}
+.home-hero[data-waktu="pagi"] {
+  --hero-sky: linear-gradient(180deg, #b5dcf8 0%, #ffe9cf 62%, #ffdcb4 100%);
+  --hero-hill: #b9dc9a;
+  --hero-hill-far: #dbe7b4;
+  --hero-sun: #ffb545;
+  --hero-sun-glow: rgba(255, 190, 92, 0.45);
+}
+.home-hero[data-waktu="sore"] {
+  --hero-sky: linear-gradient(180deg, #ffb07a 0%, #ffcf9c 50%, #ffe6c2 100%);
+  --hero-hill: #d3b27a;
+  --hero-hill-far: #ecc78d;
+  --hero-sun: #ff7a33;
+  --hero-sun-glow: rgba(255, 122, 51, 0.34);
+  --hero-cloud: #ffe9d6;
+  --hero-accent: #b80d12;
+  --hero-sub: #4a3426;
+}
+.home-hero[data-waktu="malam"],
+html.dark .home-hero {
+  --hero-sky: linear-gradient(180deg, #111c44 0%, #2b3d78 90%);
+  --hero-hill: #1b2c5a;
+  --hero-hill-far: #24386b;
+  --hero-cloud: rgba(255, 255, 255, 0.14);
+  --hero-text: #ffffff;
+  --hero-accent: #ff9ea0;
+  --hero-sub: #cfd9ee;
+}
+html.dark .home-hero[data-waktu="pagi"] {
+  --hero-sky: linear-gradient(180deg, #1d3a5c 0%, #5b4a5c 100%);
+  --hero-hill: #2c4a4c;
+  --hero-hill-far: #3b5557;
+  --hero-sun: #ffc978;
+}
+html.dark .home-hero[data-waktu="siang"] {
+  --hero-sky: linear-gradient(180deg, #12395c 0%, #22618c 100%);
+  --hero-hill: #1f5150;
+  --hero-hill-far: #2b6261;
+  --hero-sun: #ffdb70;
+  --hero-sun-glow: rgba(255, 219, 112, 0.24);
+}
+html.dark .home-hero[data-waktu="sore"] {
+  --hero-sky: linear-gradient(180deg, #43264a 0%, #84493f 100%);
+  --hero-hill: #4a2f38;
+  --hero-hill-far: #5f3c40;
+  --hero-sun: #ff9a5c;
+}
+
+/* Matahari dan bulan selalu di sudut kanan atas. */
+.hero-sun,
+.hero-moon {
+  position: absolute;
+  top: 20px;
+  right: 30px;
+  width: 46px;
+  height: 46px;
+}
+.hero-sun {
+  border-radius: 9999px;
+  background: var(--hero-sun);
+  box-shadow:
+    0 0 0 11px var(--hero-sun-glow),
+    0 0 0 24px color-mix(in srgb, var(--hero-sun-glow) 45%, transparent);
+}
+.hero-moon {
+  display: none;
+  fill: #fdeeb8;
+  filter: drop-shadow(0 0 12px rgba(253, 238, 184, 0.55));
+}
+.home-hero[data-waktu="malam"] .hero-sun {
+  display: none;
+}
+.home-hero[data-waktu="malam"] .hero-moon {
+  display: block;
+}
+.hero-cloud {
+  position: absolute;
+  fill: var(--hero-cloud);
+}
+.hero-cloud-a {
+  top: 34px;
+  right: 126px;
+  width: 92px;
+}
+.hero-cloud-b {
+  top: 16px;
+  right: 300px;
+  width: 62px;
+  opacity: 0.75;
+}
+.hero-hills {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 74px;
+}
+.hero-stars {
+  display: none;
+  position: absolute;
+  inset: 0 0 35% 0;
+  background-image:
+    radial-gradient(circle, #fff 1.2px, transparent 1.6px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.7) 0.9px, transparent 1.3px);
+  background-size:
+    137px 83px,
+    89px 61px;
+  background-position:
+    20px 12px,
+    60px 34px;
+  opacity: 0.7;
+}
+.home-hero[data-waktu="malam"] .hero-stars {
+  display: block;
+}
+
+/* Sapaan memakai huruf judul dashboard yang sama dengan halaman lain. */
+.hero-title {
+  color: var(--hero-text);
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 40px;
+}
+.hero-greet {
+  display: block;
+  animation: hero-rise 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.hero-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  color: var(--hero-accent);
+  animation: hero-rise 0.45s cubic-bezier(0.16, 1, 0.3, 1) 0.08s both;
+}
+.hero-tagline {
+  margin-top: 4px;
+  color: var(--hero-sub);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+.hero-mascot {
+  transform-origin: 50% 100%;
+  animation: hero-hello 0.9s ease-in-out 0.1s 1 both;
+}
+@keyframes hero-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes hero-hello {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  25%,
+  65% {
+    transform: rotate(-4deg);
+  }
+  45%,
+  85% {
+    transform: rotate(3deg);
+  }
+}
+
+/* Kartu nota outlet + paket: sobekan bulat di pertemuan kedua bagian. */
+.home-ticket {
+  display: flex;
+  width: 454px;
+  max-width: 100%;
+  filter: drop-shadow(0 6px 10px rgba(15, 23, 42, 0.16));
+}
+.home-ticket-outlet {
+  flex: 1;
+}
+.home-ticket-plan {
+  width: 142px;
+  flex-shrink: 0;
+}
+.ticket-main,
+.ticket-stub {
+  --r: 8px;
+  mask-composite: intersect;
+}
+.ticket-main {
+  border-radius: 18px 0 0 18px;
+  mask-image:
+    radial-gradient(circle var(--r) at 100% 0, transparent 96%, #000),
+    radial-gradient(circle var(--r) at 100% 100%, transparent 96%, #000);
+}
+.ticket-stub {
+  position: relative;
+  border-radius: 0 18px 18px 0;
+  mask-image:
+    radial-gradient(circle var(--r) at 0 0, transparent 96%, #000),
+    radial-gradient(circle var(--r) at 0 100%, transparent 96%, #000);
+}
+.ticket-stub::before {
+  content: "";
+  position: absolute;
+  top: 13px;
+  bottom: 13px;
+  left: 0;
+  border-left: 2px dashed rgba(255, 255, 255, 0.55);
+}
+.ticket-stub:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -5px;
+}
+
+/* Panel sempit (sidebar terbuka, tablet, HP): kartu turun ke bawah sapaan. */
+@container (max-width: 1059px) {
+  .hero-title {
+    font-size: 26px;
+    line-height: 34px;
+  }
+}
+@container (max-width: 919px) {
+  .hero-cloud-b {
+    display: none;
+  }
+}
+@container (max-width: 560px) {
+  .hero-title {
+    font-size: 20px;
+    line-height: 26px;
+  }
+  .hero-name {
+    -webkit-line-clamp: 3;
+  }
+  .hero-tagline {
+    font-size: 13px;
+  }
+  .home-ticket {
+    flex-direction: column;
+    width: 100%;
+  }
+  .home-ticket-plan {
+    width: 100%;
+    height: 62px;
+  }
+  .ticket-main {
+    border-radius: 18px 18px 0 0;
+    mask-image:
+      radial-gradient(circle var(--r) at 0 100%, transparent 96%, #000),
+      radial-gradient(circle var(--r) at 100% 100%, transparent 96%, #000);
+  }
+  .ticket-stub {
+    border-radius: 0 0 18px 18px;
+    mask-image:
+      radial-gradient(circle var(--r) at 0 0, transparent 96%, #000),
+      radial-gradient(circle var(--r) at 100% 0, transparent 96%, #000);
+  }
+  .ticket-stub::before {
+    top: 0;
+    right: 13px;
+    bottom: auto;
+    left: 13px;
+    border-top: 2px dashed rgba(255, 255, 255, 0.55);
+    border-left: 0;
+  }
+  .hero-cloud-a {
+    display: none;
+  }
+  .hero-sun,
+  .hero-moon {
+    top: 14px;
+    right: 14px;
+    width: 26px;
+    height: 26px;
+  }
+  .hero-sun {
+    box-shadow: 0 0 0 6px var(--hero-sun-glow);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-greet,
+  .hero-name,
+  .hero-mascot {
+    animation: none;
+  }
+}
+
+/* ============================================================================
+ * Tiket diskon (tab Diskon), bentuknya mengikuti diskon_ticket.dart di mobile
+ * ============================================================================ */
+.discount-ticket {
+  --stub: linear-gradient(180deg, #a5112a, #d71f3a);
+  --paper: linear-gradient(90deg, #ffffff, #ffe6ea);
+  --value: #d71f3a;
+  filter: drop-shadow(0 4px 7px rgba(215, 31, 58, 0.2));
+  transition: transform 0.18s ease;
+}
+.discount-ticket:hover {
+  transform: translateY(-2px);
+}
+.discount-ticket:not([data-state="aktif"]) {
+  --stub: linear-gradient(180deg, #7b8494, #9ca3af);
+  --value: #64748b;
+  filter: drop-shadow(0 3px 5px rgba(15, 23, 42, 0.14));
+}
+.discount-ticket:is([data-state="nonaktif"], [data-state="kedaluwarsa"]) {
+  --paper: linear-gradient(90deg, #ffffff, #eceff3);
+}
+html.dark .discount-ticket {
+  --paper: linear-gradient(90deg, #182235, #3a1d2b);
+  --value: #ff8087;
+  filter: none;
+}
+html.dark .discount-ticket:not([data-state="aktif"]) {
+  --stub: linear-gradient(180deg, #475569, #5b6779);
+  --paper: linear-gradient(90deg, #182235, #222d41);
+  --value: #a3b0c4;
+}
+.discount-ticket-stub {
+  background: var(--stub);
+}
+.discount-ticket-value {
+  color: var(--value);
+}
+.discount-ticket-body {
+  --notch-l: radial-gradient(circle 10px at 0 50%, transparent 96%, #000);
+  --notch-r: radial-gradient(circle 10px at 100% 50%, transparent 96%, #000);
+  border-radius: 18px;
+  background: var(--paper);
+  mask-image: var(--notch-l), var(--notch-r);
+  mask-composite: intersect;
+}
+/* Kupon kedaluwarsa: tepi kanannya sobek. */
+.discount-ticket[data-state="kedaluwarsa"] .discount-ticket-body {
+  border-radius: 18px 0 0 18px;
+  mask-image:
+    var(--notch-l), linear-gradient(#000 0 0), conic-gradient(from 225deg at 100% 50%, #000 90deg, transparent 0);
+  mask-position:
+    0 0,
+    0 0,
+    100% 0;
+  mask-size:
+    100% 100%,
+    calc(100% - 7.5px) 100%,
+    8px 16px;
+  mask-repeat: no-repeat, no-repeat, repeat-y;
+  mask-composite: intersect, add, add;
+}
+
+/* ============================================================================
+ * Layar "Paket aktif" setelah pembayaran berhasil
+ * ============================================================================ */
+.plan-active-head {
+  overflow: hidden;
+  background: linear-gradient(150deg, #a50d1d 0%, #d91218 55%, #ec3437 100%);
+  clip-path: polygon(0 0, 100% 0, 100% 86%, 50% 100%, 0 86%);
+}
+.plan-active-burst {
+  position: absolute;
+  top: 116px;
+  left: 50%;
+  width: 460px;
+  height: 460px;
+  margin: -230px 0 0 -230px;
+  background: repeating-conic-gradient(rgba(255, 255, 255, 0.11) 0 12deg, transparent 12deg 30deg);
+  mask-image: radial-gradient(circle, #000 20%, transparent 68%);
+  animation: plan-active-spin 26s linear infinite;
+}
+.plan-active-confetti {
+  position: absolute;
+  top: -16px;
+  border-radius: 2px;
+  opacity: 0;
+  animation: plan-active-fall 1.9s ease-in both;
+}
+@keyframes plan-active-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes plan-active-fall {
+  0% {
+    opacity: 1;
+    transform: translateY(0) rotate(0);
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(290px) rotate(var(--turn));
+  }
+}
+.plan-active-ticket {
+  filter: drop-shadow(0 6px 12px rgba(15, 23, 42, 0.16));
+}
+.plan-active-ticket-top,
+.plan-active-ticket-bottom {
+  mask-composite: intersect;
+}
+.plan-active-ticket-top {
+  border-radius: 20px 20px 0 0;
+  mask-image:
+    radial-gradient(circle 11px at 0 100%, transparent 96%, #000),
+    radial-gradient(circle 11px at 100% 100%, transparent 96%, #000);
+}
+.plan-active-ticket-bottom {
+  position: relative;
+  border-radius: 0 0 20px 20px;
+  mask-image:
+    radial-gradient(circle 11px at 0 0, transparent 96%, #000),
+    radial-gradient(circle 11px at 100% 0, transparent 96%, #000);
+}
+.plan-active-ticket-bottom::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  right: 20px;
+  left: 20px;
+  border-top: 2px dashed #f5b5bd;
+}
+html.dark .plan-active-ticket > * {
+  background-color: #223049 !important;
+}
+html.dark .plan-active-ticket-bottom::before {
+  border-color: rgba(255, 128, 135, 0.45);
+}
+@media (prefers-reduced-motion: reduce) {
+  .discount-ticket {
+    transition: none;
+  }
+  .plan-active-burst {
+    animation: none;
+  }
+  .plan-active-confetti {
+    display: none;
+  }
 }

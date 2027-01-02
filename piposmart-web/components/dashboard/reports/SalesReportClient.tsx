@@ -1,30 +1,28 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   SlidersHorizontal,
   ArrowDownLeft,
   Ban,
   Bike,
-  CalendarDays,
-  Check,
   CheckCircle2,
-  ChevronDown,
   FileText,
   Percent,
   Receipt,
   RefreshCw,
-  RotateCcw,
   Search,
   Shirt,
   Tag,
   TrendingUp,
-  User,
   Wallet,
-  X,
 } from "lucide-react";
 
+import { useFirstLoad } from "@/lib/dashboard/use-first-load";
+import { FilterBar, FilterMenu, type FilterOption, FilterReset, FilterSelect, PeriodFilter } from "@/components/dashboard/FilterBar";
+import PeriodDateButton from "@/components/dashboard/PeriodDateButton";
+import PageHeader from "@/components/dashboard/PageHeader";
 import AnalyticsAreaChart from "@/components/dashboard/charts/AnalyticsAreaChart";
 import { AnalyticsSkeleton } from "@/components/dashboard/charts/AnalyticsSkeleton";
 import ExportMenuButton from "@/components/dashboard/charts/ExportMenuButton";
@@ -39,14 +37,11 @@ import {
   type WatermarkVariant,
 } from "@/components/dashboard/LaundryWatermark";
 import {
-  clampDateRangeMax2Years,
   dashFetch,
   extractList,
   formatDateID,
   formatNumber,
   formatRp,
-  getTodayYmd,
-  getTwoYearsAgoYmd,
   pickNumber,
   pickString,
   rangeFromPreset,
@@ -58,7 +53,6 @@ import { CHART_COLORS, formatShortDate } from "@/lib/dashboard/report-utils";
 type DetailTab = "keuangan" | "transaksi" | "nota";
 type NotaStatusChip = "semua" | "Lunas" | "Belum Lunas" | "DP" | "Batal";
 
-type FilterOption = { value: string; label: string; disabled?: boolean };
 type CustomerOption = { id: string; name: string; phone?: string };
 // Filter khusus Riwayat Nota (seperti filter di "Riwayat Transaksi" pada mobile).
 type NotaFilter = {
@@ -73,21 +67,13 @@ type NotaFilter = {
 const CARD_SHADOW_CLS =
   "shadow-[0_2px_10px_-3px_rgba(15,23,42,0.08),0_4px_14px_-6px_rgba(15,23,42,0.06)]";
 
-const PERIOD_PRESETS = [
-  { id: "today", label: "Hari Ini" },
-  { id: "week", label: "Minggu Ini" },
-  { id: "month", label: "Bulan Ini" },
-  { id: "year", label: "Tahun Ini" },
-  { id: "custom", label: "Rentang Tanggal" },
-] as const;
-
 // Selaras _statusBayarOptions di omset_filter_sheet.dart mobile
 const STATUS_BAYAR_OPTIONS: FilterOption[] = [
-  { value: "", label: "Semua Status" },
-  { value: "Lunas", label: "Lunas" },
-  { value: "Belum Lunas", label: "Belum Lunas" },
-  { value: "DP", label: "DP" },
-  { value: "Belum Lunas dan DP", label: "Belum Lunas & DP" },
+  { id: "", label: "Semua Status" },
+  { id: "Lunas", label: "Lunas" },
+  { id: "Belum Lunas", label: "Belum Lunas" },
+  { id: "DP", label: "DP" },
+  { id: "Belum Lunas dan DP", label: "Belum Lunas & DP" },
 ];
 
 // Selaras _statusPesananOptions di omset_filter_sheet.dart mobile
@@ -114,275 +100,6 @@ const NOTA_CHIPS: { id: NotaStatusChip; label: string }[] = [
   { id: "DP", label: "DP" },
   { id: "Batal", label: "Batal" },
 ];
-
-function FilterSelectPopover({
-  prefix,
-  value,
-  options,
-  onChange,
-}: {
-  prefix: string;
-  value: string;
-  options: FilterOption[];
-  onChange: (next: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement | null>(null);
-  const activeOpt = options.find((o) => o.value === value) ?? options[0];
-
-  useEffect(() => {
-    if (!open) return;
-    function onOutside(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
-    }
-    document.addEventListener("mousedown", onOutside);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onOutside);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  return (
-    <div ref={ref} className="relative inline-block">
-      <button
-        type="button"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border h-9 px-3 text-xs font-semibold transition ${
-          open || value
-            ? "border-brand/45 bg-white text-slate-900 shadow-2xs ring-2 ring-brand/10"
-            : "border-slate-200/90 bg-white text-slate-700 shadow-2xs hover:border-slate-300 hover:text-slate-900"
-        }`}
-      >
-        <span className="font-medium text-slate-400">{prefix}:</span>
-        <span className="max-w-[130px] truncate">{activeOpt?.label ?? "Semua"}</span>
-        <ChevronDown
-          className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-200 ${
-            open ? "rotate-180 text-brand" : ""
-          }`}
-        />
-      </button>
-
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            role="listbox"
-            initial={{ opacity: 0, y: -6, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, scale: 0.98 }}
-            transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
-            className="absolute left-0 top-full z-40 mt-1.5 max-h-60 w-48 overflow-y-auto rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-xl shadow-slate-900/10"
-          >
-            <div className="space-y-0.5">
-              {options.map((opt) => {
-                const active = opt.value === value;
-                return (
-                  <button
-                    key={`${opt.value}-${opt.label}`}
-                    type="button"
-                    role="option"
-                    disabled={opt.disabled}
-                    aria-selected={active}
-                    onClick={() => {
-                      if (opt.disabled) return;
-                      setOpen(false);
-                      onChange(opt.value);
-                    }}
-                    className={`flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-xs transition-colors ${
-                      opt.disabled
-                        ? "cursor-not-allowed text-slate-300 line-through"
-                        : active
-                          ? "cursor-pointer bg-[#fef0f0] font-bold text-brand"
-                          : "cursor-pointer font-semibold text-slate-700 hover:bg-rose-50/60 hover:text-slate-900"
-                    }`}
-                  >
-                    <span className="truncate">{opt.label}</span>
-                    {active && <Check className="h-3.5 w-3.5 shrink-0 text-brand" />}
-                  </button>
-                );
-              })}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  );
-}
-
-function CustomerSearchPopover({
-  value,
-  selectedName,
-  customers,
-  onChange,
-}: {
-  value: string;
-  selectedName: string;
-  customers: CustomerOption[];
-  onChange: (id: string, name: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const ref = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    function onOutside(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
-    }
-    document.addEventListener("mousedown", onOutside);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onOutside);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return customers.slice(0, 60);
-    return customers
-      .filter(
-        (c) =>
-          c.name.toLowerCase().includes(q) ||
-          (c.phone && c.phone.toLowerCase().includes(q)),
-      )
-      .slice(0, 60);
-  }, [customers, query]);
-
-  return (
-    <div ref={ref} className="relative inline-block">
-      <button
-        type="button"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border h-9 px-3 text-xs font-semibold transition ${
-          open || value
-            ? "border-brand/45 bg-white text-slate-900 shadow-2xs ring-2 ring-brand/10"
-            : "border-slate-200/90 bg-white text-slate-700 shadow-2xs hover:border-slate-300 hover:text-slate-900"
-        }`}
-      >
-        <User className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-        <span className="max-w-[130px] truncate">{selectedName || "Pelanggan"}</span>
-        {value ? (
-          <span
-            role="button"
-            tabIndex={0}
-            aria-label="Hapus filter pelanggan"
-            onClick={(e) => {
-              e.stopPropagation();
-              onChange("", "");
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.stopPropagation();
-                onChange("", "");
-              }
-            }}
-            className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-slate-200/80 text-slate-600 hover:bg-brand hover:text-white"
-          >
-            <X className="h-2.5 w-2.5" />
-          </span>
-        ) : (
-          <ChevronDown
-            className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-200 ${
-              open ? "rotate-180 text-brand" : ""
-            }`}
-          />
-        )}
-      </button>
-
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            role="listbox"
-            initial={{ opacity: 0, y: -6, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, scale: 0.98 }}
-            transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
-            className="absolute right-0 top-full z-40 mt-1.5 w-60 overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-2 shadow-xl shadow-slate-900/10"
-          >
-            <div className="relative mb-2">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Cari nama / HP pelanggan..."
-                className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-2.5 text-xs font-medium text-slate-900 outline-none focus:border-brand focus:bg-white"
-              />
-            </div>
-
-            <div className="dash-scroll max-h-52 space-y-0.5 overflow-y-auto">
-              <button
-                type="button"
-                role="option"
-                aria-selected={!value}
-                onClick={() => {
-                  setOpen(false);
-                  onChange("", "");
-                }}
-                className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-xs ${
-                  !value
-                    ? "bg-[#fef0f0] font-bold text-brand"
-                    : "font-semibold text-slate-700 hover:bg-rose-50/60"
-                }`}
-              >
-                <span>Semua Pelanggan</span>
-                {!value && <Check className="h-3.5 w-3.5 text-brand" />}
-              </button>
-
-              {filtered.length === 0 ? (
-                <div className="px-2.5 py-4 text-center text-[11px] font-medium text-slate-400">
-                  Pelanggan tidak ditemukan.
-                </div>
-              ) : (
-                filtered.map((c) => {
-                  const active = c.id === value;
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      role="option"
-                      aria-selected={active}
-                      onClick={() => {
-                        setOpen(false);
-                        onChange(c.id, c.name);
-                      }}
-                      className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs ${
-                        active
-                          ? "bg-[#fef0f0] font-bold text-brand"
-                          : "font-semibold text-slate-700 hover:bg-rose-50/60"
-                      }`}
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate">{c.name}</span>
-                        {c.phone && (
-                          <span className="block truncate text-[10.5px] font-normal text-slate-400">
-                            {c.phone}
-                          </span>
-                        )}
-                      </span>
-                      {active && <Check className="h-3.5 w-3.5 shrink-0 text-brand" />}
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  );
-}
 
 const UNIT_ORDER = ["pcs", "kg", "m"];
 
@@ -429,6 +146,11 @@ function mapNotaExportRow(r: Record<string, unknown>): (string | number)[] {
   ];
 }
 
+/** Pelanggan terpilih tetap terlihat walau tidak ada di daftar yang dimuat. */
+function withSelected(options: FilterOption[], id: string, name: string): FilterOption[] {
+  return !id || options.some((o) => o.id === id) ? options : [...options, { id, label: name }];
+}
+
 export default function SalesReportClient({
   reportSwitcher,
 }: {
@@ -454,6 +176,7 @@ export default function SalesReportClient({
   const [nonce, setNonce] = useState(0);
 
   const [loading, setLoading] = useState(true);
+  const firstLoad = useFirstLoad(loading);
   const [error, setError] = useState("");
   const [summaryRaw, setSummaryRaw] = useState<Record<string, unknown> | null>(null);
   const [omsetRaw, setOmsetRaw] = useState<unknown>(null);
@@ -478,14 +201,22 @@ export default function SalesReportClient({
 
   const statusPesananOptions: FilterOption[] = useMemo(
     () => [
-      { value: "", label: "Semua Pesanan" },
+      { id: "", label: "Semua Pesanan" },
       ...STATUS_PESANAN_BASE.map((st) => ({
-        value: st,
+        id: st,
         label: st,
         disabled: st === "Selesai" && selesaiDisabled,
       })),
     ],
     [selesaiDisabled],
+  );
+
+  const customerOptions: FilterOption[] = useMemo(
+    () => [
+      { id: "", label: "Semua Pelanggan" },
+      ...customers.map((c) => ({ id: c.id, label: c.name, hint: c.phone })),
+    ],
+    [customers],
   );
 
   // Muat daftar pelanggan sekali untuk dropdown filter pelanggan (selaras mobile)
@@ -657,8 +388,8 @@ export default function SalesReportClient({
     }
     const list = names.size > 0 ? Array.from(names) : FALLBACK_METODE;
     return [
-      { value: "", label: "Semua Metode" },
-      ...list.map((m) => ({ value: m, label: m })),
+      { id: "", label: "Semua Metode" },
+      ...list.map((m) => ({ id: m, label: m })),
     ];
   }, [metodeRaw]);
 
@@ -818,6 +549,7 @@ export default function SalesReportClient({
         filterLabel: filterLabelText,
         summary,
         pairedSummary,
+        pairedHeadings: ["Rincian Keuangan", "Rincian Transaksi"],
         tableTitle: "Daftar Transaksi",
         tableSubtitle: "Seluruh nota penjualan sesuai periode dan filter aktif.",
         leftAlignedColumns: [0, 2],
@@ -836,6 +568,7 @@ export default function SalesReportClient({
         extraTables: [
           {
             title: "Kategori Layanan",
+            subtitle: "Rekapitulasi volume cucian berdasarkan jenis layanan.",
             headers: ["Kategori", "Layanan", "Qty", "Satuan"],
             rows: parsed.flatLayananRows,
             leftAlignedColumns: [0, 1],
@@ -892,9 +625,6 @@ export default function SalesReportClient({
     statusPesananFilter,
   ]);
 
-  const periodBadgeLabel =
-    startDate === endDate ? formatDateID(startDate) : `${formatDateID(startDate)} – ${formatDateID(endDate)}`;
-
   const topCards: {
     label: string;
     value: string;
@@ -933,137 +663,79 @@ export default function SalesReportClient({
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header Clean: Judul + Dropdown Pindah Laporan + Export Dropdown + Refresh */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">
-            Laporan Penjualan
-          </h1>
-          {reportSwitcher}
-        </div>
+      <PageHeader
+        title="Laporan Penjualan"
+        subtitle="Total penjualan, uang masuk, dan riwayat nota outlet."
+      >
+        {reportSwitcher}
+        <ExportMenuButton
+          payload={baseExportPayload}
+          preparePayload={prepareSalesExportPayload}
+          disabled={loading}
+        />
+        <button
+          type="button"
+          onClick={() => setNonce((n) => n + 1)}
+          aria-label="Muat ulang"
+          className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
+        >
+          <RefreshCw className={`h-4 w-4 transition-transform duration-300 ${loading ? "animate-spin" : ""}`} />
+        </button>
+      </PageHeader>
 
-        <div className="flex items-center gap-2">
-          <ExportMenuButton
-            payload={baseExportPayload}
-            preparePayload={prepareSalesExportPayload}
-            disabled={loading}
+      <FilterBar
+        start={
+          <PeriodFilter
+            layoutId="sales-period"
+            preset={preset}
+            startDate={startDate}
+            endDate={endDate}
+            onChange={(next, from, to) => {
+              setPreset(next);
+              setStartDate(from);
+              setEndDate(to);
+            }}
           />
-          <button
-            type="button"
-            onClick={() => setNonce((n) => n + 1)}
-            aria-label="Muat ulang"
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
-          >
-            <RefreshCw className={`h-4 w-4 transition-transform duration-300 ${loading ? "animate-spin" : ""}`} />
-          </button>
-        </div>
-      </div>
-
-      {/* Bar Filter Simpel Seperti Dashboard: Periode Kiri + Tanggal & Dropdown Filter Kanan */}
-      <div className="space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <SlidingSegmentedControl
-              layoutId="sales-period-pill"
-              variant="brand"
-              options={PERIOD_PRESETS}
-              value={preset === "7d" || preset === "30d" ? "week" : preset}
-              onChange={(next) => {
-                if (next === "custom") {
-                  setPreset("custom");
-                } else {
-                  const r = rangeFromPreset(next);
-                  setPreset(next);
-                  setStartDate(r.startDate);
-                  setEndDate(r.endDate);
-                }
-              }}
-            />
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-xl border border-slate-200/85 bg-white h-9 px-3 text-xs font-bold text-slate-700 ${CARD_SHADOW_CLS}`}
-            >
-              <CalendarDays className="h-3.5 w-3.5 text-brand" />
-              <span>{periodBadgeLabel}</span>
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <FilterSelectPopover
-              prefix="Bayar"
-              value={statusFilter}
-              options={STATUS_BAYAR_OPTIONS}
-              onChange={handleStatusBayarChange}
-            />
-            <FilterSelectPopover
-              prefix="Pesanan"
-              value={statusPesananFilter}
-              options={statusPesananOptions}
-              onChange={setStatusPesananFilter}
-            />
-            <FilterSelectPopover
-              prefix="Metode"
-              value={metodeFilter}
-              options={metodeFilterOptions}
-              onChange={setMetodeFilter}
-            />
-            <CustomerSearchPopover
-              value={pelangganId}
-              selectedName={pelangganNama}
-              customers={customers}
-              onChange={(id, name) => {
-                setPelangganId(id);
-                setPelangganNama(name);
-              }}
-            />
-            {hasActiveFilter && (
-              <button
-                type="button"
-                onClick={resetAllFilters}
-                title="Reset semua filter"
-                className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-slate-200 bg-white h-9 px-2.5 text-xs font-semibold text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-[0.98]"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>Reset</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {preset === "custom" && (
-          <div className={`inline-flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-white min-h-9 px-3.5 py-1 text-xs ${CARD_SHADOW_CLS}`}>
-            <span className="font-bold text-slate-600">Rentang Tanggal:</span>
-            <input
-              type="date"
-              aria-label="Tanggal mulai"
-              min={getTwoYearsAgoYmd()}
-              max={getTodayYmd()}
-              value={startDate}
-              onChange={(e) => {
-                const clamped = clampDateRangeMax2Years(e.target.value, endDate, "start");
-                setStartDate(clamped.startDate);
-                setEndDate(clamped.endDate);
-              }}
-              className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-brand focus:bg-white"
-            />
-            <span className="font-semibold text-slate-400">s/d</span>
-            <input
-              type="date"
-              aria-label="Tanggal selesai"
-              min={getTwoYearsAgoYmd()}
-              max={getTodayYmd()}
-              value={endDate}
-              onChange={(e) => {
-                const clamped = clampDateRangeMax2Years(startDate, e.target.value, "end");
-                setStartDate(clamped.startDate);
-                setEndDate(clamped.endDate);
-              }}
-              className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-brand focus:bg-white"
-            />
-            <span className="text-[11px] font-medium text-slate-400">· Maks. 2 tahun</span>
-          </div>
-        )}
-      </div>
+        }
+      >
+        <FilterReset show={hasActiveFilter} onClick={resetAllFilters} />
+        <FilterMenu count={[statusFilter, statusPesananFilter, metodeFilter, pelangganId].filter(Boolean).length}>
+          <FilterSelect
+            block
+            label="Status pembayaran"
+            value={statusFilter}
+            options={STATUS_BAYAR_OPTIONS}
+            onChange={handleStatusBayarChange}
+          />
+          <FilterSelect
+            block
+            label="Status pesanan"
+            value={statusPesananFilter}
+            options={statusPesananOptions}
+            onChange={setStatusPesananFilter}
+          />
+          <FilterSelect
+            block
+            label="Metode pembayaran"
+            value={metodeFilter}
+            options={metodeFilterOptions}
+            onChange={setMetodeFilter}
+          />
+          <FilterSelect
+            block
+            label="Pelanggan"
+            value={pelangganId}
+            options={withSelected(customerOptions, pelangganId, pelangganNama)}
+            onChange={(id) => {
+              setPelangganId(id);
+              setPelangganNama(customers.find((c) => c.id === id)?.name ?? "");
+            }}
+            searchPlaceholder="Cari nama atau HP..."
+          />
+        </FilterMenu>
+      </FilterBar>
 
       {error && (
         <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800">
@@ -1071,10 +743,13 @@ export default function SalesReportClient({
         </div>
       )}
 
-      {loading ? (
+      {firstLoad ? (
         <AnalyticsSkeleton cards={4} withChart withTable />
       ) : (
-        <>
+        <div
+          aria-busy={loading}
+          className={`space-y-5 transition-opacity duration-200 ${loading ? "opacity-60" : ""}`}
+        >
           {/* BLOK 1: 4 KARTU UTAMA BERWARNA + BERIKON + WATERMARK SUDUT KANAN BAWAH */}
           <section className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
             {topCards.map((card, idx) => (
@@ -1474,14 +1149,14 @@ export default function SalesReportClient({
                           value={notaSearch}
                           onChange={(e) => setNotaSearch(e.target.value)}
                           placeholder="Cari no. nota / pelanggan..."
-                          className="w-full rounded-xl border border-slate-200 bg-slate-50 h-9 pl-8 pr-3 text-xs font-medium text-slate-900 outline-none focus:border-brand focus:bg-white"
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50 h-10 pl-8 pr-3 text-xs font-medium text-slate-900 outline-none focus:border-brand focus:bg-white"
                         />
                       </div>
                       <button
                         type="button"
                         onClick={() => setNotaFilterOpen((v) => !v)}
                         aria-expanded={notaFilterOpen}
-                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border h-9 px-3 text-xs font-bold transition active:scale-[0.98] ${
+                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border h-10 px-3 text-xs font-bold transition active:scale-[0.98] ${
                           notaFilterOpen || hasNotaFilter
                             ? "border-brand/40 bg-rose-50 text-brand"
                             : "border-slate-200 bg-white text-slate-700 hover:border-brand/40 hover:text-brand"
@@ -1496,59 +1171,37 @@ export default function SalesReportClient({
 
                   {notaFilterOpen && (
                     <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2.5">
-                      <input
-                        type="date"
-                        aria-label="Riwayat: tanggal mulai"
-                        min={getTwoYearsAgoYmd()}
-                        max={getTodayYmd()}
-                        value={notaStart}
-                        onChange={(e) => {
-                          const c = clampDateRangeMax2Years(e.target.value, notaEnd, "start");
-                          patchNotaFilter({ startDate: c.startDate, endDate: c.endDate });
-                        }}
-                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 outline-none focus:border-brand"
+                      <PeriodDateButton
+                        preset="custom"
+                        startDate={notaStart}
+                        endDate={notaEnd}
+                        onRange={(from, to) => patchNotaFilter({ startDate: from, endDate: to })}
                       />
-                      <span className="font-semibold text-slate-400">s/d</span>
-                      <input
-                        type="date"
-                        aria-label="Riwayat: tanggal selesai"
-                        min={getTwoYearsAgoYmd()}
-                        max={getTodayYmd()}
-                        value={notaEnd}
-                        onChange={(e) => {
-                          const c = clampDateRangeMax2Years(notaStart, e.target.value, "end");
-                          patchNotaFilter({ startDate: c.startDate, endDate: c.endDate });
-                        }}
-                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 outline-none focus:border-brand"
-                      />
-                      <FilterSelectPopover
-                        prefix="Pesanan"
+                      <FilterSelect
+                        label="Pesanan"
                         value={notaStatusPesanan}
                         options={statusPesananOptions}
                         onChange={(v) => patchNotaFilter({ statusPesanan: v })}
                       />
-                      <FilterSelectPopover
-                        prefix="Metode"
+                      <FilterSelect
+                        label="Metode"
                         value={notaMetode}
                         options={metodeFilterOptions}
                         onChange={(v) => patchNotaFilter({ metode: v })}
                       />
-                      <CustomerSearchPopover
+                      <FilterSelect
+                        label="Pelanggan"
                         value={notaPelangganId}
-                        selectedName={notaPelangganNama}
-                        customers={customers}
-                        onChange={(id, name) => patchNotaFilter({ pelangganId: id, pelangganNama: name })}
+                        options={withSelected(customerOptions, notaPelangganId, notaPelangganNama)}
+                        onChange={(id) =>
+                          patchNotaFilter({
+                            pelangganId: id,
+                            pelangganNama: customers.find((c) => c.id === id)?.name ?? "",
+                          })
+                        }
+                        searchPlaceholder="Cari nama atau HP..."
                       />
-                      {hasNotaFilter && (
-                        <button
-                          type="button"
-                          onClick={() => setNotaOverride(null)}
-                          className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-slate-200 bg-white h-9 px-2.5 text-xs font-semibold text-slate-600 transition hover:border-brand/40 hover:text-brand"
-                        >
-                          <RotateCcw className="h-3.5 w-3.5" />
-                          Reset
-                        </button>
-                      )}
+                      <FilterReset show={hasNotaFilter} onClick={() => setNotaOverride(null)} />
                     </div>
                   )}
 
@@ -1622,7 +1275,7 @@ export default function SalesReportClient({
               )}
             </AnimatePresence>
           </MotionSection>
-        </>
+        </div>
       )}
     </div>
   );

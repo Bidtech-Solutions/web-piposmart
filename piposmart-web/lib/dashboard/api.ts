@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { getDemoAuthContext, isDemoModeEnabled, isDemoToken } from "./demo";
 import {
   normalizeOutlet,
+  readEmployeeAccess,
   type AccountStatus,
   type DashboardUser,
   type OutletItem,
@@ -207,11 +208,11 @@ export async function getDashboardAuthContext(): Promise<{
   }
 
   const rawUser = meRes.json.data as Record<string, unknown>;
-  const rawRole = (rawUser.role ?? rawUser.Role) as Record<string, unknown> | undefined;
+  const actorType = claims.actor_type ?? (rawUser.pg_id ? "pegawai" : "user");
 
   const user: DashboardUser = {
     actorId: claims.actor_id ?? String(rawUser.usr_id ?? rawUser.pg_id ?? rawUser.id ?? ""),
-    actorType: claims.actor_type ?? (rawUser.pg_id ? "pegawai" : "user"),
+    actorType,
     outletId: claims.outlet_id ?? String(rawUser.usr_last_outlet ?? rawUser.pg_outlet ?? ""),
     roleId: claims.role_id ?? String(rawUser.pg_role ?? ""),
     packageId: claims.package_id ?? 0,
@@ -219,11 +220,10 @@ export async function getDashboardAuthContext(): Promise<{
     email: String(rawUser.usr_email ?? rawUser.pg_email ?? rawUser.email ?? ""),
     phone: String(rawUser.usr_nohp ?? rawUser.pg_nohp ?? rawUser.no_hp ?? ""),
     photo: resolveUploadUrl(rawUser.usr_foto, apiEnv),
-    roleName:
-      (claims.actor_type ?? (rawUser.pg_id ? "pegawai" : "user")) === "user"
-        ? "Owner"
-        : String(rawRole?.rl_nama ?? rawRole?.nama ?? "Pegawai"),
-    permissions: claims.permissions ?? {},
+    // Izin karyawan diambil dari role terbaru, jadi kunci dari owner langsung berlaku di web.
+    ...(actorType === "pegawai"
+      ? readEmployeeAccess(rawUser)
+      : { roleName: "Owner", permissions: claims.permissions ?? {} }),
   };
 
   const rawOutlets = Array.isArray(outletsRes?.json?.data) ? (outletsRes.json.data as OutletItem[]) : [];

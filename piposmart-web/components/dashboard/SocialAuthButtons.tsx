@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 
+import { markLoginSuccess } from "@/lib/dashboard/login-toast";
 import { saveSocialPrefill, type SocialPrefill } from "@/lib/dashboard/social-storage";
 
 declare global {
@@ -183,6 +184,7 @@ export default function SocialAuthButtons({
         return;
       }
 
+      markLoginSuccess();
       router.replace(nextPath || "/dashboard");
       router.refresh();
     } catch {
@@ -336,6 +338,7 @@ export default function SocialAuthButtons({
         return;
       }
 
+      markLoginSuccess();
       router.replace(nextPath || "/dashboard");
       router.refresh();
     } catch (err) {
@@ -351,7 +354,7 @@ export default function SocialAuthButtons({
 
   if (isCircles) {
     const circleCls =
-      "flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-white text-slate-800 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60";
+      "flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-white text-slate-800 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60";
     return (
       <div className="flex items-center gap-2.5">
         <span className="text-xs font-medium text-slate-500">{verb} dengan</span>

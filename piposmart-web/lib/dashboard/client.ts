@@ -1,5 +1,10 @@
 "use client";
 
+import { idleLogoutUrl } from "./idle";
+
+/** Dikirim saat API menolak izin, supaya AccessGuard memeriksa izin terbaru. */
+export const FORBIDDEN_EVENT = "dash:forbidden";
+
 export class DashboardApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -25,16 +30,22 @@ export async function dashFetch<T = unknown>(path: string, init?: RequestInit): 
     status?: boolean;
     message?: string;
     error?: string;
+    code?: string;
     data?: T;
   } | null;
 
   if (res.status === 401) {
     if (typeof window !== "undefined" && !window.location.pathname.startsWith("/dashboard/login")) {
-      window.location.replace(new URL("/dashboard/login", window.location.origin).toString());
+      const target =
+        body?.code === "SESSION_IDLE"
+          ? idleLogoutUrl(window.location.pathname + window.location.search)
+          : "/dashboard/login";
+      window.location.replace(new URL(target, window.location.origin).toString());
     }
     throw new DashboardApiError(401, body?.message || "Sesi Anda telah berakhir. Silakan login kembali.");
   }
 
+  if (res.status === 403) window.dispatchEvent(new Event(FORBIDDEN_EVENT));
   if (!res.ok) {
     throw new DashboardApiError(res.status, body?.message || body?.error || `Permintaan gagal (HTTP ${res.status})`);
   }

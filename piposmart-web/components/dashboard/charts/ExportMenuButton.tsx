@@ -158,7 +158,7 @@ export default function ExportMenuButton({
           aria-haspopup="menu"
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
-          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border h-9 px-3.5 text-xs font-semibold transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${
+          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border h-10 px-3.5 text-xs font-semibold transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${
             open
               ? "border-brand/40 bg-white text-slate-900 shadow-2xs ring-2 ring-brand/10"
               : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
@@ -288,7 +288,7 @@ export default function ExportMenuButton({
                   <button
                     type="button"
                     onClick={handleDownloadPdf}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white h-9 px-3 text-xs font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 active:scale-[0.98]"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white h-10 px-3 text-xs font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 active:scale-[0.98]"
                   >
                     <Download className="h-3.5 w-3.5 text-slate-500" />
                     <span className="hidden sm:inline">Unduh PDF</span>
@@ -307,7 +307,7 @@ export default function ExportMenuButton({
                     type="button"
                     onClick={closePreview}
                     aria-label="Tutup pratinjau"
-                    className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-red-200 hover:bg-red-50 hover:text-brand"
+                    className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-red-200 hover:bg-red-50 hover:text-brand"
                   >
                     <X className="h-4 w-4" />
                   </button>

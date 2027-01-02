@@ -4,17 +4,18 @@ import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Award,
-  CalendarDays,
   ChevronRight,
   Crown,
   Receipt,
   RefreshCw,
-  RotateCcw,
   TrendingUp,
   Users,
   X,
 } from "lucide-react";
 
+import { useFirstLoad } from "@/lib/dashboard/use-first-load";
+import { FilterBar, FilterReset, FilterSelect, PeriodFilter } from "@/components/dashboard/FilterBar";
+import PageHeader from "@/components/dashboard/PageHeader";
 import { AnalyticsSkeleton } from "@/components/dashboard/charts/AnalyticsSkeleton";
 import ExportMenuButton from "@/components/dashboard/charts/ExportMenuButton";
 import CustomerAvatar from "@/components/dashboard/CustomerAvatar";
@@ -22,19 +23,15 @@ import { useDashboard } from "@/components/dashboard/DashboardContext";
 import {
   MotionCard,
   MotionSection,
-  SlidingSegmentedControl,
 } from "@/components/dashboard/DashboardMotion";
 import { CardWatermark } from "@/components/dashboard/LaundryWatermark";
 import {
-  clampDateRangeMax2Years,
   dashFetch,
   extractList,
   formatDateID,
   formatDateTimeID,
   formatNumber,
   formatRp,
-  getTodayYmd,
-  getTwoYearsAgoYmd,
   pickNumber,
   pickString,
   rangeFromPreset,
@@ -44,13 +41,6 @@ import type { ExportReportPayload } from "@/lib/dashboard/report-export";
 
 const CARD_SHADOW_CLS =
   "shadow-[0_2px_10px_-3px_rgba(15,23,42,0.08),0_4px_14px_-6px_rgba(15,23,42,0.06)]";
-
-const PERIOD_PRESETS = [
-  { id: "week", label: "Minggu Ini" },
-  { id: "month", label: "Bulan Ini" },
-  { id: "year", label: "Tahun Ini" },
-  { id: "custom", label: "Rentang Tanggal" },
-] as const;
 
 type SortMode = "nominal_desc" | "nominal_asc" | "order_desc" | "order_asc";
 
@@ -62,7 +52,7 @@ const SORT_OPTIONS: { id: SortMode; label: string }[] = [
 ];
 
 const GENDER_OPTIONS = [
-  { id: "", label: "Semua Gender" },
+  { id: "", label: "Semua" },
   { id: "L", label: "Laki-laki" },
   { id: "P", label: "Perempuan" },
 ] as const;
@@ -126,6 +116,7 @@ export default function LoyaltyReportClient({
 
   const [raw, setRaw] = useState<Record<string, unknown> | null>(null);
   const [loading, setLoading] = useState(true);
+  const firstLoad = useFirstLoad(loading);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -319,15 +310,6 @@ export default function LoyaltyReportClient({
     return buildExportPayload(sorted);
   }, [buildExportPayload, endDate, gender, parsed.hasMore, parsed.ranked, sortMode, startDate]);
 
-  const handlePresetChange = (next: DatePreset) => {
-    setPreset(next);
-    if (next !== "custom") {
-      const r = rangeFromPreset(next);
-      setStartDate(r.startDate);
-      setEndDate(r.endDate);
-    }
-  };
-
   const hasFilters = Boolean(gender || sortMode !== "nominal_desc");
 
   // Podium slot visual helper (Urutan podium 2 - 1 - 3 selaras loyalty_podium.dart)
@@ -349,114 +331,52 @@ export default function LoyaltyReportClient({
   return (
     <div className="space-y-5">
       {/* Header Clean */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">
-            Loyalitas Pelanggan
-          </h1>
-          {reportSwitcher}
-        </div>
-        <div className="flex items-center gap-2">
-          <ExportMenuButton
-            payload={exportPayload}
-            preparePayload={prepareExportPayload}
-            disabled={loading || parsed.ranked.length === 0}
-          />
-          <button
-            type="button"
-            onClick={() => setNonce((n) => n + 1)}
-            aria-label="Muat ulang"
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 transition-transform duration-300 ${loading ? "animate-spin" : ""}`} />
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Loyalitas Pelanggan"
+        subtitle="Pelanggan dengan belanja dan kunjungan terbanyak."
+      >
+        {reportSwitcher}
+        <ExportMenuButton
+          payload={exportPayload}
+          preparePayload={prepareExportPayload}
+          disabled={loading || parsed.ranked.length === 0}
+        />
+        <button
+          type="button"
+          onClick={() => setNonce((n) => n + 1)}
+          aria-label="Muat ulang"
+          className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
+        >
+          <RefreshCw className={`h-4 w-4 transition-transform duration-300 ${loading ? "animate-spin" : ""}`} />
+        </button>
+      </PageHeader>
 
-      {/* Bar Periode + Filter Gender & Urutan */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <SlidingSegmentedControl
-            layoutId="loyalty-period-preset"
-            variant="brand"
-            options={PERIOD_PRESETS}
-            value={preset}
-            onChange={handlePresetChange}
+      <FilterBar
+        start={
+          <PeriodFilter
+            layoutId="loyalty-period"
+            preset={preset}
+            startDate={startDate}
+            endDate={endDate}
+            exclude="today"
+            onChange={(next, from, to) => {
+              setPreset(next);
+              setStartDate(from);
+              setEndDate(to);
+            }}
           />
-          {preset === "custom" && (
-            <div className="flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white h-9 px-2.5 text-xs shadow-2xs">
-              <input
-                type="date"
-                value={startDate}
-                min={getTwoYearsAgoYmd()}
-                max={getTodayYmd()}
-                onChange={(e) => {
-                  const clamped = clampDateRangeMax2Years(e.target.value, endDate, "start");
-                  setStartDate(clamped.startDate);
-                  setEndDate(clamped.endDate);
-                }}
-                aria-label="Tanggal mulai"
-                className="bg-transparent font-semibold text-slate-800 outline-none"
-              />
-              <span className="text-slate-400">–</span>
-              <input
-                type="date"
-                value={endDate}
-                min={getTwoYearsAgoYmd()}
-                max={getTodayYmd()}
-                onChange={(e) => {
-                  const clamped = clampDateRangeMax2Years(startDate, e.target.value, "end");
-                  setStartDate(clamped.startDate);
-                  setEndDate(clamped.endDate);
-                }}
-                aria-label="Tanggal akhir"
-                className="bg-transparent font-semibold text-slate-800 outline-none"
-              />
-            </div>
-          )}
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-xl border border-slate-200/85 bg-white h-9 px-3 text-xs font-bold text-slate-700 ${CARD_SHADOW_CLS}`}
-          >
-            <CalendarDays className="h-3.5 w-3.5 text-brand" />
-            <span>{periodeLabel}</span>
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <SlidingSegmentedControl
-            layoutId="loyalty-gender-filter"
-            variant="white"
-            options={GENDER_OPTIONS}
-            value={gender}
-            onChange={setGender}
-          />
-          <select
-            aria-label="Urutkan peringkat pelanggan"
-            value={sortMode}
-            onChange={(e) => setSortMode(e.target.value as SortMode)}
-            className="cursor-pointer rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs outline-none focus:border-brand"
-          >
-            {SORT_OPTIONS.map((opt) => (
-              <option key={opt.id} value={opt.id}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-          {hasFilters && (
-            <button
-              type="button"
-              onClick={() => {
-                setGender("");
-                setSortMode("nominal_desc");
-              }}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-slate-200 bg-white h-9 px-2.5 text-xs font-semibold text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Reset
-            </button>
-          )}
-        </div>
-      </div>
+        }
+      >
+        <FilterReset
+          show={hasFilters}
+          onClick={() => {
+            setGender("");
+            setSortMode("nominal_desc");
+          }}
+        />
+        <FilterSelect narrow label="Gender" value={gender} options={GENDER_OPTIONS} onChange={setGender} />
+        <FilterSelect label="Urutkan" value={sortMode} options={SORT_OPTIONS} onChange={setSortMode} />
+      </FilterBar>
 
       {error && (
         <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800">
@@ -464,10 +384,13 @@ export default function LoyaltyReportClient({
         </div>
       )}
 
-      {loading ? (
+      {firstLoad ? (
         <AnalyticsSkeleton cards={4} withTable />
       ) : (
-        <>
+        <div
+          aria-busy={loading}
+          className={`space-y-5 transition-opacity duration-200 ${loading ? "opacity-60" : ""}`}
+        >
           {/* Hero Ringkasan Performa (ramping lg:col-span-4) + Companion Grid */}
           <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
             <MotionCard index={0} className="lg:col-span-4">
@@ -774,7 +697,7 @@ export default function LoyaltyReportClient({
               )}
             </>
           )}
-        </>
+        </div>
       )}
 
       {/* Drawer Detail Transaksi Pelanggan (selaras customer_transaction_detail_screen.dart) */}

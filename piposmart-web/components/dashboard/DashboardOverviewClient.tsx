@@ -1,28 +1,18 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   AlertTriangle,
   ArrowRight,
-  Building2,
   CalendarCheck,
-  CalendarDays,
-  Check,
   CheckCircle2,
   CircleAlert,
-  ChevronDown,
-  ChevronRight,
   CircleDollarSign,
-  Crown,
-  Diamond,
   Eye,
   EyeOff,
-  Hourglass,
   Info,
-  Loader2,
   Lock,
   Package,
   TrendingDown,
@@ -31,7 +21,11 @@ import {
   X,
 } from "lucide-react";
 
+import { PeriodFilter } from "@/components/dashboard/FilterBar";
+import HomeHero from "@/components/dashboard/HomeHero";
+import HomeOutletCard, { type HomePlan } from "@/components/dashboard/HomeOutletCard";
 import AnalyticsAreaChart from "@/components/dashboard/charts/AnalyticsAreaChart";
+import { useFirstLoad } from "@/lib/dashboard/use-first-load";
 import { AnalyticsSkeleton } from "@/components/dashboard/charts/AnalyticsSkeleton";
 import { useDashboard } from "@/components/dashboard/DashboardContext";
 import {
@@ -46,20 +40,16 @@ import {
 } from "@/components/dashboard/LaundryWatermark";
 import SubscriptionQuickModal from "@/components/dashboard/SubscriptionQuickModal";
 import {
-  clampDateRangeMax2Years,
   dashFetch,
-  formatDateID,
   formatDateTimeID,
   formatNumber,
   formatRp,
-  getTodayYmd,
-  getTwoYearsAgoYmd,
   pickNumber,
   pickString,
   rangeFromPreset,
   type DatePreset,
 } from "@/lib/dashboard/client";
-import { canAccess, canAny, canReadAnyReport } from "@/lib/dashboard/permissions";
+import { canAccess, canAny } from "@/lib/dashboard/permissions";
 import { CHART_COLORS, formatShortDate } from "@/lib/dashboard/report-utils";
 
 type SeriesFilter = "semua" | "penjualan" | "pendapatan" | "pengeluaran";
@@ -341,13 +331,6 @@ function InfoTooltip({ text }: { text: string }) {
   );
 }
 
-const PERIOD_CHIPS = [
-  { id: "today", label: "Hari Ini" },
-  { id: "week", label: "Minggu Ini" },
-  { id: "month", label: "Bulan Ini" },
-  { id: "custom", label: "Rentang Tanggal" },
-] as const;
-
 const SERIES_CHIPS = [
   { id: "semua", label: "Semua" },
   { id: "penjualan", label: "Penjualan" },
@@ -363,7 +346,11 @@ const DETAIL_TABS = [
 const CARD_SHADOW_CLS =
   "shadow-[0_2px_10px_-3px_rgba(15,23,42,0.08),0_4px_14px_-6px_rgba(15,23,42,0.06)]";
 
-const noopSubscribe = () => () => {};
+// Cek tiap menit supaya sapaan dan langitnya ikut berganti walau halaman dibiarkan terbuka.
+const subscribeMinute = (notify: () => void) => {
+  const timer = window.setInterval(notify, 60_000);
+  return () => window.clearInterval(timer);
+};
 
 function getGreetingByHour(): string {
   const jam = new Date().getHours();
@@ -374,9 +361,7 @@ function getGreetingByHour(): string {
 }
 
 export default function DashboardOverviewClient() {
-  const { user, outlets, activeOutlet, switchingOutlet, switchOutlet } = useDashboard();
-  const [outletMenuOpen, setOutletMenuOpen] = useState(false);
-  const outletMenuRef = useRef<HTMLDivElement | null>(null);
+  const { user, activeOutlet } = useDashboard();
   const initialRange = rangeFromPreset("today");
   const [preset, setPreset] = useState<DatePreset>("today");
   const [startDate, setStartDate] = useState(initialRange.startDate);
@@ -402,33 +387,21 @@ export default function DashboardOverviewClient() {
     [hideNominal],
   );
 
-  const canReport = canReadAnyReport(user);
-  const canSummary = canAny(user, "laporan", [
-    "read_daily_summary",
-    "read_home_summary",
-    "read_omset",
-    "read_pendapatan",
-    "read_pengeluaran",
-    "read_profit_loss",
-    "read_transaction",
-  ]);
+  // Sama dengan mobile: Ringkasan Penjualan punya izin sendiri.
+  const canSummary = canAccess(user, "laporan", "read_sales_summary");
   const canReadDailyStatus = canAccess(user, "transaksi", "read");
   const canReadMembership = canAny(user, "membership", ["read", "update"]);
-  const hasAccess = canReport || canSummary || canReadDailyStatus;
+  const hasAccess = canSummary || canReadDailyStatus;
 
-  const [loadingRingkasan, setLoadingRingkasan] = useState(canReport || canSummary);
+  const [loadingRingkasan, setLoadingRingkasan] = useState(canSummary);
+  const firstLoadRingkasan = useFirstLoad(loadingRingkasan);
   const [error, setError] = useState("");
   const [ringkasanRaw, setRingkasanRaw] = useState<Record<string, unknown> | null>(null);
 
   const [loadingStatus, setLoadingStatus] = useState(canReadDailyStatus);
   const [statusRaw, setStatusRaw] = useState<Record<string, unknown> | null>(null);
 
-  const [planCard, setPlanCard] = useState<{
-    status: "ACTIVE" | "TRIAL" | "EXPIRED" | string;
-    planCode: string;
-    planName: string;
-    daysLeft: number;
-  } | null>(null);
+  const [planCard, setPlanCard] = useState<HomePlan | null>(null);
   const [planNonce, setPlanNonce] = useState(0);
   const [quickSubOpen, setQuickSubOpen] = useState(false);
 
@@ -464,7 +437,7 @@ export default function DashboardOverviewClient() {
   }, [activeOutlet?.id, canReadMembership, planNonce]);
 
   useEffect(() => {
-    if (!canReport && !canSummary) return;
+    if (!canSummary) return;
     let alive = true;
     const qs = `start_date=${encodeURIComponent(startDate)}&end_date=${encodeURIComponent(endDate)}`;
 
@@ -485,7 +458,7 @@ export default function DashboardOverviewClient() {
     return () => {
       alive = false;
     };
-  }, [startDate, endDate, canReport, canSummary]);
+  }, [startDate, endDate, canSummary]);
 
   useEffect(() => {
     if (!canReadDailyStatus) return;
@@ -508,24 +481,6 @@ export default function DashboardOverviewClient() {
       alive = false;
     };
   }, [canReadDailyStatus]);
-
-  useEffect(() => {
-    if (!outletMenuOpen) return;
-    function onOutside(e: MouseEvent) {
-      if (outletMenuRef.current && !outletMenuRef.current.contains(e.target as Node)) {
-        setOutletMenuOpen(false);
-      }
-    }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOutletMenuOpen(false);
-    }
-    document.addEventListener("mousedown", onOutside);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onOutside);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [outletMenuOpen]);
 
   useEffect(() => {
     if (!showStatusInfo) return;
@@ -574,21 +529,11 @@ export default function DashboardOverviewClient() {
   const activeDrawerItems = drawerKey ? dailyStatus.items[drawerKey] ?? [] : [];
 
   const sapaanWaktu = useSyncExternalStore(
-    noopSubscribe,
+    subscribeMinute,
     getGreetingByHour,
     () => "Datang",
   );
   const greetingOutletName = activeOutlet?.name?.trim() || "Juragan";
-  const periodDateBadge = useMemo(
-    () =>
-      startDate === endDate
-        ? formatDateID(startDate)
-        : `${formatDateID(startDate).replace(
-            startDate.slice(0, 4) === endDate.slice(0, 4) ? ` ${startDate.slice(0, 4)}` : "",
-            "",
-          )} – ${formatDateID(endDate)}`,
-    [startDate, endDate],
-  );
 
   if (!hasAccess) {
     return (
@@ -613,31 +558,23 @@ export default function DashboardOverviewClient() {
     <div className="space-y-5">
       {/* Header Bersih + Selamat Datang + Kontrol Periode (tanpa Export) */}
       <MotionSection className="space-y-3">
-        <div className="space-y-3">
-          <div className="flex items-center gap-3">
-            <Image
-              src="/images/mascot_robot.png"
-              alt=""
-              width={64}
-              height={64}
-              priority
-              className="h-16 w-16 shrink-0 object-contain"
-            />
-            <div className="min-w-0 flex-1">
-              <h1 className="font-heading text-xl font-extrabold leading-snug tracking-tight text-slate-900 sm:text-2xl">
-                Selamat {sapaanWaktu}, <span className="text-brand">{greetingOutletName}</span>
-              </h1>
-              <p className="mt-0.5 text-xs font-medium text-slate-500">
-                Raih penjualan terbaik hari ini
-              </p>
-            </div>
+        <HomeHero waktu={sapaanWaktu} name={greetingOutletName}>
+          <HomeOutletCard plan={planCard} onOpenPlan={() => setQuickSubOpen(true)} />
+        </HomeHero>
+
+        {/* Filter periode tepat di atas angka yang diaturnya */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 pt-2">
+          <div className="flex min-w-0 items-center gap-3">
+            <h2 className="truncate font-heading text-base font-extrabold tracking-tight text-slate-900">
+              {canSummary ? `Ringkasan ${periodPhrase}` : "Ringkasan"}
+            </h2>
             <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
                 onClick={() => setShowInfo((v) => !v)}
                 aria-label="Penjelasan angka ringkasan"
                 title="Penjelasan angka ringkasan"
-                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
+                className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
               >
                 <Info className="h-4 w-4" />
               </button>
@@ -646,274 +583,29 @@ export default function DashboardOverviewClient() {
                 onClick={toggleHideNominal}
                 aria-label={hideNominal ? "Tampilkan nominal" : "Sembunyikan nominal"}
                 title={hideNominal ? "Tampilkan nominal" : "Sembunyikan nominal"}
-                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
+                className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
               >
                 {hideNominal ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
           </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-              {/* Switch Outlet tepat di sebelah Paket agar langsung terlihat paket & sisa hari outlet ini */}
-              {outlets.length > 0 && (
-                <div ref={outletMenuRef} className="relative">
-                  {outlets.length > 1 ? (
-                    <>
-                      <button
-                        type="button"
-                        disabled={switchingOutlet}
-                        aria-haspopup="listbox"
-                        aria-expanded={outletMenuOpen}
-                        onClick={() => setOutletMenuOpen((v) => !v)}
-                        className={`flex h-14 w-64 cursor-pointer items-center gap-2.5 rounded-2xl border bg-white px-2.5 text-left text-xs font-bold text-slate-900 transition disabled:opacity-60 ${CARD_SHADOW_CLS} ${
-                          outletMenuOpen
-                            ? "border-brand/50 ring-2 ring-brand/15"
-                            : "border-slate-200/90 hover:border-brand/35"
-                        }`}
-                      >
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-brand">
-                          <Building2 className="h-5 w-5" />
-                        </span>
-                        <div className="min-w-0 flex-1 leading-tight">
-                          <div className="text-[11px] font-semibold text-slate-400">Outlet Aktif</div>
-                          <div className="mt-0.5 truncate text-xs font-extrabold text-slate-900">
-                            {activeOutlet?.name ?? outlets[0].name}
-                          </div>
-                        </div>
-                        {switchingOutlet ? (
-                          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-brand" />
-                        ) : (
-                          <ChevronDown
-                            className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform ${
-                              outletMenuOpen ? "rotate-180 text-brand" : ""
-                            }`}
-                          />
-                        )}
-                      </button>
-
-                      <AnimatePresence>
-                        {outletMenuOpen && (
-                          <motion.div
-                            role="listbox"
-                            aria-label="Pilih cabang outlet"
-                            initial={{ opacity: 0, y: -6, scale: 0.98 }}
-                            animate={{ opacity: 1, y: 0, scale: 1 }}
-                            exit={{ opacity: 0, y: -4, scale: 0.98 }}
-                            transition={{ duration: 0.15 }}
-                            className="absolute left-0 top-full z-40 mt-1.5 w-72 max-w-[85vw] overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-xl"
-                          >
-                            <div className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
-                              Pilih Cabang Outlet
-                            </div>
-                            <div className="dash-scroll max-h-60 space-y-0.5 overflow-y-auto">
-                              {outlets.map((o) => {
-                                const isAct = o.id === activeOutlet?.id;
-                                const sub = [o.city, o.address].filter(Boolean).join(" • ");
-                                return (
-                                  <button
-                                    key={o.id}
-                                    type="button"
-                                    role="option"
-                                    aria-selected={isAct}
-                                    onClick={() => {
-                                      setOutletMenuOpen(false);
-                                      if (!isAct) void switchOutlet(o.id);
-                                    }}
-                                    className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition ${
-                                      isAct
-                                        ? "bg-[#fef0f0] text-brand"
-                                        : "text-slate-700 hover:bg-rose-50/60 hover:text-slate-900"
-                                    }`}
-                                  >
-                                    <span
-                                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
-                                        isAct
-                                          ? "bg-white text-brand shadow-2xs"
-                                          : "bg-slate-100 text-slate-500"
-                                      }`}
-                                    >
-                                      <Building2 className="h-3.5 w-3.5" />
-                                    </span>
-                                    <span className="min-w-0 flex-1">
-                                      <span className="block truncate text-xs font-bold leading-tight">
-                                        {o.name}
-                                      </span>
-                                      {sub && (
-                                        <span className="mt-0.5 block truncate text-[11px] font-normal text-slate-400">
-                                          {sub}
-                                        </span>
-                                      )}
-                                    </span>
-                                    {isAct && <Check className="h-4 w-4 shrink-0 text-brand" />}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-                    </>
-                  ) : (
-                    <div
-                      className={`flex h-14 w-64 items-center gap-2.5 rounded-2xl border border-slate-200/90 bg-white px-2.5 ${CARD_SHADOW_CLS}`}
-                    >
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-brand">
-                        <Building2 className="h-5 w-5" />
-                      </span>
-                      <div className="min-w-0 flex-1 leading-tight">
-                        <div className="text-[11px] font-semibold text-slate-400">Outlet Aktif</div>
-                        <div className="mt-0.5 truncate text-xs font-extrabold text-slate-900">
-                          {activeOutlet?.name ?? outlets[0].name}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {planCard && (() => {
-                const isTrial = planCard.status === "TRIAL";
-                const isExpired = planCard.status === "EXPIRED";
-                const code = planCard.planCode;
-                const style = isExpired
-                  ? {
-                      iconBg: "bg-brand text-white",
-                      title: "Berakhir",
-                      sub: "Perpanjang sekarang",
-                      icon: <AlertTriangle className="h-3.5 w-3.5" strokeWidth={2.3} />,
-                    }
-                  : isTrial
-                    ? {
-                        iconBg: "bg-sky-500 text-white",
-                        title: "Masa Trial",
-                        sub: planCard.daysLeft > 0 ? `Sisa ${planCard.daysLeft} hari` : "Trial aktif",
-                        icon: <Hourglass className="h-3.5 w-3.5" strokeWidth={2.2} />,
-                      }
-                    : code === "PRO"
-                      ? {
-                          iconBg:
-                            "bg-[linear-gradient(135deg,#8A6206_0%,#A77D10_40%,#D8AE3C_66%,#B8860B_84%,#7F5A05_100%)] text-white",
-                          title: `Paket ${planCard.planName.toUpperCase()}`,
-                          sub: planCard.daysLeft > 0 ? `Sisa ${planCard.daysLeft} hari` : "Aktif",
-                          icon: <Crown className="h-3.5 w-3.5" strokeWidth={2.2} />,
-                        }
-                      : code === "BUSINESS"
-                        ? {
-                            iconBg:
-                              "bg-[linear-gradient(135deg,#5E5748_0%,#746C5B_40%,#A79F8C_66%,#7D7462_84%,#5A5344_100%)] text-white",
-                            title: `Paket ${planCard.planName.toUpperCase()}`,
-                            sub: planCard.daysLeft > 0 ? `Sisa ${planCard.daysLeft} hari` : "Aktif",
-                            icon: <Diamond className="h-3.5 w-3.5" strokeWidth={2.2} />,
-                          }
-                        : {
-                            iconBg:
-                              "bg-[linear-gradient(135deg,#8E3410_0%,#B0531F_40%,#C9763E_66%,#B4501E_84%,#8A2E0E_100%)] text-white",
-                            title: `Paket ${planCard.planName.toUpperCase()}`,
-                            sub: planCard.daysLeft > 0 ? `Sisa ${planCard.daysLeft} hari` : "Aktif",
-                            icon: <Diamond className="h-3.5 w-3.5" strokeWidth={2.2} />,
-                          };
-
-                return (
-                  <button
-                    type="button"
-                    onClick={() => setQuickSubOpen(true)}
-                    title="Klik untuk kelola paket & top up saldo"
-                    className={`relative flex h-14 w-44 cursor-pointer items-center gap-2.5 overflow-hidden rounded-2xl px-2.5 text-left shadow-[0_6px_16px_-8px_rgba(15,23,42,0.45)] transition duration-150 hover:-translate-y-0.5 hover:shadow-[0_14px_26px_-10px_rgba(15,23,42,0.5)] ${style.iconBg}`}
-                  >
-                    <CardWatermark
-                      variant={isExpired ? "alert" : isTrial ? "clock" : "crown"}
-                      className="pointer-events-none absolute top-1/2 right-4 h-10 w-10 -translate-y-1/2 select-none text-white opacity-25"
-                    />
-                    <span className="relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/25 [&>svg]:h-5 [&>svg]:w-5">
-                      {style.icon}
-                    </span>
-                    <div className="relative z-10 min-w-0 flex-1 leading-tight">
-                      <div className="truncate text-[11px] font-semibold text-white/85">{style.title}</div>
-                      <div className="mt-0.5 truncate text-xs font-extrabold text-white">{style.sub}</div>
-                    </div>
-                    <ChevronRight className="relative z-10 h-3.5 w-3.5 shrink-0 text-white/80" />
-                  </button>
-                );
-              })()}
-
-            {(canReport || canSummary) && (
-              <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-                <SlidingSegmentedControl
-                  layoutId="dash-period-pill"
-                  variant="brand"
-                  options={PERIOD_CHIPS}
-                  value={preset === "7d" || preset === "30d" || preset === "year" ? "week" : preset}
-                  onChange={(next) => {
-                    if (next === "custom") {
-                      setPreset("custom");
-                    } else {
-                      const r = rangeFromPreset(next);
-                      setPreset(next);
-                      setStartDate(r.startDate);
-                      setEndDate(r.endDate);
-                    }
+            {canSummary && (
+              <div className="flex flex-wrap items-center gap-2 max-sm:w-full xl:ml-auto">
+                <PeriodFilter
+                  layoutId="dash-period"
+                  preset={preset}
+                  startDate={startDate}
+                  endDate={endDate}
+                  exclude="year"
+                  onChange={(next, from, to) => {
+                    setPreset(next);
+                    setStartDate(from);
+                    setEndDate(to);
                   }}
                 />
-                <button
-                  type="button"
-                  onClick={() => setPreset("custom")}
-                  title="Pilih rentang tanggal"
-                  className={`flex h-14 w-60 cursor-pointer items-center gap-2.5 rounded-2xl border border-slate-200/90 bg-white px-2.5 text-left transition duration-150 hover:border-brand/50 ${CARD_SHADOW_CLS}`}
-                >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand text-white shadow-sm shadow-brand/30">
-                    <CalendarDays className="h-4.5 w-4.5" />
-                  </span>
-                  <span className="min-w-0 flex-1 leading-tight">
-                    <span className="block text-[11px] font-semibold text-slate-400">
-                      {startDate === endDate ? "Tanggal" : "Periode"}
-                    </span>
-                    <span className="mt-0.5 block truncate text-xs font-extrabold tabular-nums text-slate-900">
-                      {periodDateBadge}
-                    </span>
-                  </span>
-                  <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
-                </button>
               </div>
             )}
-          </div>
         </div>
-
-        {/* Input Rentang Tanggal (maks. 2 tahun) */}
-        {(canReport || canSummary) && preset === "custom" && (
-          <div
-            className={`flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5 text-xs ${CARD_SHADOW_CLS}`}
-          >
-            <span className="font-bold text-slate-600">Pilih Rentang Tanggal:</span>
-            <input
-              type="date"
-              aria-label="Tanggal mulai"
-              min={getTwoYearsAgoYmd()}
-              max={getTodayYmd()}
-              value={startDate}
-              onChange={(e) => {
-                const clamped = clampDateRangeMax2Years(e.target.value, endDate, "start");
-                setStartDate(clamped.startDate);
-                setEndDate(clamped.endDate);
-              }}
-              className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-brand focus:bg-white"
-            />
-            <span className="font-semibold text-slate-400">s/d</span>
-            <input
-              type="date"
-              aria-label="Tanggal selesai"
-              min={getTwoYearsAgoYmd()}
-              max={getTodayYmd()}
-              value={endDate}
-              onChange={(e) => {
-                const clamped = clampDateRangeMax2Years(startDate, e.target.value, "end");
-                setStartDate(clamped.startDate);
-                setEndDate(clamped.endDate);
-              }}
-              className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-brand focus:bg-white"
-            />
-            <span className="text-[11px] font-medium text-slate-400">· Maks. 2 tahun</span>
-          </div>
-        )}
 
         {/* Info Accordion */}
         <MotionAccordion open={showInfo}>
@@ -945,13 +637,14 @@ export default function DashboardOverviewClient() {
       )}
 
       {/* 1. 4 CARD METRIK — URUTAN: PENJUALAN, PENDAPATAN KOTOR, PENGELUARAN, PENDAPATAN BERSIH */}
-      {(canReport || canSummary) &&
-        (loadingRingkasan ? (
+      {canSummary &&
+        (firstLoadRingkasan ? (
           <AnalyticsSkeleton cards={4} withChart withTable={false} />
         ) : (
           <section
             aria-label={`Ringkasan ${periodPhrase}`}
-            className="grid grid-cols-2 gap-3.5 lg:grid-cols-4"
+            aria-busy={loadingRingkasan}
+            className={`grid grid-cols-2 gap-3.5 transition-opacity duration-200 lg:grid-cols-4 ${loadingRingkasan ? "opacity-60" : ""}`}
           >
             {[
               {
@@ -1079,7 +772,7 @@ export default function DashboardOverviewClient() {
       )}
 
       {/* 3. GRAFIK PENJUALAN DALAM CARD CONTAINER */}
-      {(canReport || canSummary) && !loadingRingkasan && (
+      {canSummary && !firstLoadRingkasan && (
         <MotionSection delay={0.14}>
           <section
             className={`space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 ${CARD_SHADOW_CLS}`}
@@ -1125,7 +818,7 @@ export default function DashboardOverviewClient() {
       )}
 
       {/* 4. RINCIAN KEUANGAN & TRANSAKSI */}
-      {(canReport || canSummary) && !loadingRingkasan && (
+      {canSummary && !firstLoadRingkasan && (
         <MotionSection delay={0.2}>
           <section
             className={`overflow-hidden rounded-2xl border border-slate-200/80 bg-white ${CARD_SHADOW_CLS}`}

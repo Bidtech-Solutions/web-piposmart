@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ClipboardList, RefreshCw, Search, Tag, TrendingDown } from "lucide-react";
+import { ClipboardList, RefreshCw, Tag, TrendingDown } from "lucide-react";
 
+import { useFirstLoad } from "@/lib/dashboard/use-first-load";
+import { FilterSearch, FilterSelect } from "@/components/dashboard/FilterBar";
+import PageHeader from "@/components/dashboard/PageHeader";
 import { AnalyticsSkeleton } from "@/components/dashboard/charts/AnalyticsSkeleton";
 import {
   MotionCard,
@@ -50,6 +53,7 @@ export default function ExpensesOperationalClient() {
   const [expenses, setExpenses] = useState<ExpenseRow[]>([]);
   const [categories, setCategories] = useState<CategoryRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const firstLoad = useFirstLoad(loading);
   const [error, setError] = useState("");
   const [nonce, setNonce] = useState(0);
 
@@ -130,24 +134,19 @@ export default function ExpensesOperationalClient() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">
-            Catatan Pengeluaran
-          </h1>
-          <p className="text-xs font-medium text-slate-500">
-            Daftar biaya operasional outlet beserta metode bayar, kuantitas, pencatat, dan kategori.
-          </p>
-        </div>
+      <PageHeader
+        title="Catatan Pengeluaran"
+        subtitle="Biaya operasional outlet beserta metode bayar, pencatat, dan kategori."
+      >
         <button
           type="button"
           onClick={() => setNonce((n) => n + 1)}
           aria-label="Muat ulang"
-          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
+          className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
         </button>
-      </div>
+      </PageHeader>
 
       {/* KPI Cards */}
       <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
@@ -200,29 +199,13 @@ export default function ExpensesOperationalClient() {
 
         {tab === "list" && (
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label="Filter kategori"
+            <FilterSelect
+              label="Kategori"
               value={selectedCat}
-              onChange={(e) => setSelectedCat(e.target.value)}
-              className="cursor-pointer rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs outline-none focus:border-brand"
-            >
-              <option value="">Semua Kategori</option>
-              {uniqueCatNames.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-            <div className="relative min-w-[200px] sm:w-56">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Cari catatan..."
-                className="w-full rounded-xl border border-slate-200/90 bg-white h-9 pl-8 pr-3 text-xs shadow-2xs outline-none focus:border-brand"
-              />
-            </div>
+              options={[{ id: "", label: "Semua" }, ...uniqueCatNames.map((name) => ({ id: name, label: name }))]}
+              onChange={setSelectedCat}
+            />
+            <FilterSearch value={search} onChange={setSearch} placeholder="Cari catatan..." />
           </div>
         )}
       </div>
@@ -233,7 +216,7 @@ export default function ExpensesOperationalClient() {
         </div>
       )}
 
-      {loading ? (
+      {firstLoad ? (
         <AnalyticsSkeleton cards={0} withTable />
       ) : tab === "list" ? (
         <MotionSection>

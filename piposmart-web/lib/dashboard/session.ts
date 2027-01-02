@@ -4,11 +4,14 @@ import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import type { NextResponse } from "next/server";
 
+import { IDLE_TIMEOUT_SEC } from "./idle";
 import { getCookieEncryptionKey } from "./keys";
 import { parsePermissions, type PermissionMap } from "./permissions";
 
 const IS_PROD = process.env.NODE_ENV === "production";
 export const SESSION_COOKIE_NAME = IS_PROD ? "__Host-pipo_session" : "pipo_session";
+const ACTIVITY_COOKIE_NAME = IS_PROD ? "__Host-pipo_active" : "pipo_active";
+const ACTIVITY_COOKIE_MAX_AGE = 7 * 24 * 60 * 60;
 const MAX_COOKIE_CHUNK_BYTES = 3500;
 const MAX_COOKIE_CHUNKS = 4;
 
@@ -111,8 +114,33 @@ function cookieBaseOptions(maxAgeSec: number) {
   };
 }
 
+function signActivity(ts: string): string {
+  return crypto.createHmac("sha256", getCookieEncryptionKey()).update(`activity:${ts}`).digest("base64url");
+}
+
+/**
+ * Mencatat waktu aktif terakhir. Cookie terpisah dari sesi supaya laporan aktivitas
+ * yang datang terlambat tidak menimpa token baru (refresh / ganti outlet).
+ */
+export function setActivityCookieOnResponse(res: NextResponse) {
+  const ts = String(Math.floor(Date.now() / 1000));
+  res.cookies.set(ACTIVITY_COOKIE_NAME, `${ts}.${signActivity(ts)}`, cookieBaseOptions(ACTIVITY_COOKIE_MAX_AGE));
+}
+
+/** True bila sudah melewati batas tidak aktif. Cookie hilang atau diubah dianggap tidak aktif. */
+export async function isSessionIdle(): Promise<boolean> {
+  const raw = (await cookies()).get(ACTIVITY_COOKIE_NAME)?.value ?? "";
+  const [ts, sig] = raw.split(".");
+  if (!ts || !sig) return true;
+  const expected = Buffer.from(signActivity(ts));
+  const given = Buffer.from(sig);
+  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return true;
+  return Math.floor(Date.now() / 1000) - Number(ts) >= IDLE_TIMEOUT_SEC;
+}
+
 /** Writes the encrypted session cookie (auto-chunking if > 3.5 KB to respect browser 4 KB limit). */
 export function setSessionCookieOnResponse(res: NextResponse, token: string, apiEnv: ApiEnv = "prod") {
+  setActivityCookieOnResponse(res);
   const claims = decodeJwtClaims(token);
   const nowSec = Math.floor(Date.now() / 1000);
   const exp = claims.exp && claims.exp > nowSec ? claims.exp : nowSec + 7 * 24 * 60 * 60;
@@ -138,14 +166,21 @@ export function setSessionCookieOnResponse(res: NextResponse, token: string, api
 }
 
 export function clearSessionCookieOnResponse(res: NextResponse) {
+  res.cookies.set(ACTIVITY_COOKIE_NAME, "", cookieBaseOptions(0));
   res.cookies.set(SESSION_COOKIE_NAME, "", cookieBaseOptions(0));
   for (let i = 0; i < MAX_COOKIE_CHUNKS; i++) {
     res.cookies.set(`${SESSION_COOKIE_NAME}.${i}`, "", cookieBaseOptions(0));
   }
 }
 
-/** Reads and decrypts the active session from Next.js request cookies(). */
+/** Sesi yang masih boleh dipakai: token belum kedaluwarsa dan belum melewati batas tidak aktif. */
 export async function readDashboardSession(): Promise<StoredSession | null> {
+  const session = await readStoredSession();
+  return session && !(await isSessionIdle()) ? session : null;
+}
+
+/** Membaca sesi dari cookie tanpa cek batas tidak aktif. Hanya untuk proses logout. */
+export async function readStoredSession(): Promise<StoredSession | null> {
   const store = await cookies();
   const main = store.get(SESSION_COOKIE_NAME)?.value;
   if (!main) return null;

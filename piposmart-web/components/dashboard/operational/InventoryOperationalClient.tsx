@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { CalendarDays, History, RefreshCw, Search } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { History, RefreshCw } from "lucide-react";
 
+import { FilterBar, FilterSearch, FilterSelect, PeriodFilter } from "@/components/dashboard/FilterBar";
+import PageHeader from "@/components/dashboard/PageHeader";
 import { AnalyticsSkeleton } from "@/components/dashboard/charts/AnalyticsSkeleton";
 import ExportMenuButton from "@/components/dashboard/charts/ExportMenuButton";
 import { useDashboard } from "@/components/dashboard/DashboardContext";
 import { MotionSection, SlidingSegmentedControl } from "@/components/dashboard/DashboardMotion";
 import {
-  clampDateRangeMax2Years,
   dashFetch,
   extractList,
   formatDateID,
@@ -16,7 +17,6 @@ import {
   formatNumber,
   formatRp,
   getTodayYmd,
-  getTwoYearsAgoYmd,
   pickNumber,
   pickString,
   rangeFromPreset,
@@ -34,14 +34,6 @@ const SECTIONS = [
   { id: "riwayat", label: "Riwayat Stok" },
   { id: "penyesuaian", label: "Penyesuaian" },
   { id: "analitik", label: "Analitik" },
-] as const;
-
-const PERIOD_PRESETS = [
-  { id: "today", label: "Hari Ini" },
-  { id: "week", label: "Minggu Ini" },
-  { id: "month", label: "Bulan Ini" },
-  { id: "year", label: "Tahun Ini" },
-  { id: "custom", label: "Rentang Tanggal" },
 ] as const;
 
 type MovementFilter = "" | "in" | "out" | "adjust";
@@ -75,6 +67,8 @@ type InvItem = {
   unit: string;
   minimumStock: number;
   updatedAt: string;
+  supplier: string;
+  averageCost: number;
 };
 
 type Row = Record<string, unknown>;
@@ -90,6 +84,8 @@ const toItem = (r: Row, i: number): InvItem => ({
   unit: pickString(r, ["unit"], "Unit"),
   minimumStock: pickNumber(r, ["minimum_stock"]),
   updatedAt: pickString(r, ["updated_at"], ""),
+  supplier: pickString(r, ["supplier"], ""),
+  averageCost: pickNumber(r, ["average_unit_cost"]),
 });
 
 // Aturan status sama dengan app mobile.
@@ -172,31 +168,218 @@ function StatCard({ label, value, tone = "text-slate-900" }: { label: string; va
   );
 }
 
+const typeOf = (r: Row) => pickString(r, ["type"], "").toLowerCase();
+
+const filterMovements = (rows: Row[], filter: MovementFilter, q: string) =>
+  rows
+    .filter((r) => !filter || movementGroup(typeOf(r)) === filter)
+    .filter((r) => `${pickString(r, ["item_name"], "")} ${pickString(r, ["note"], "")}`.toLowerCase().includes(q));
+
+// API penyesuaian tidak punya filter tanggal, jadi disaring di sini.
+const filterSessions = (rows: Row[], start: string, end: string, q: string) =>
+  rows.filter((r) => {
+    const created = pickString(r, ["created_at"], "");
+    const day = created ? new Date(created).toLocaleDateString("en-CA") : "";
+    const names = extractList<Row>(r.items).map((d) => pickString(d, ["item_name"], ""));
+    const text = [pickString(r, ["reference"], ""), pickString(r, ["default_reason"], ""), pickString(r, ["actor_name"], ""), ...names];
+    return day >= start && day <= end && text.join(" ").toLowerCase().includes(q);
+  });
+
+// ---- Isi file PDF/Excel, kolomnya sama dengan ekspor inventory di app mobile ----
+type ExportBody = Omit<ExportReportPayload, "filename" | "outletName" | "periodLabel">;
+
+function stockExport(items: InvItem[], visible: InvItem[], statusLabel: string): ExportBody {
+  const count = (s: StockStatus) => items.filter((it) => statusOf(it) === s).length;
+  const [out, low, safe] = [count("out"), count("low"), count("safe")];
+  const nilai = items.reduce((acc, it) => acc + it.stock * it.averageCost, 0);
+  return {
+    title: "Laporan Inventory",
+    filterLabel: visible.length === items.length ? "Semua Barang" : `Status: ${statusLabel}`,
+    summary: [
+      { label: "Total Stok", value: `${formatNumber(items.length)} Barang` },
+      { label: "Stok Habis", value: formatNumber(out) },
+      { label: "Stok Sedikit", value: formatNumber(low) },
+    ],
+    pairedSummary: [
+      ["Total Barang", formatNumber(items.length), "Stok Aman", formatNumber(safe)],
+      ["Stok Sedikit", formatNumber(low), "Stok Habis", formatNumber(out)],
+      ["Kategori", formatNumber(new Set(items.map((it) => it.categoryName)).size), "Nilai Stok", formatRp(nilai)],
+    ],
+    tableTitle: "Daftar Barang",
+    tableSubtitle: `${formatNumber(visible.length)} barang`,
+    leftAlignedColumns: [1, 2, 3],
+    headers: ["No", "Nama Barang", "Kategori", "Supplier", "Stok", "Satuan", "Min.", "Status", "Diperbarui"],
+    rows: visible.map((it, i) => [
+      i + 1,
+      it.name,
+      it.categoryName,
+      it.supplier || "-",
+      qty(it.stock),
+      it.unit,
+      qty(it.minimumStock),
+      { out: "Habis", low: "Hampir Habis", safe: "Aman" }[statusOf(it)],
+      it.updatedAt ? formatDateID(it.updatedAt) : "-",
+    ]),
+  };
+}
+
+function movementExport(rows: Row[], filterLabel: string): ExportBody {
+  const total = (g: MovementFilter) => formatNumber(rows.filter((r) => movementGroup(typeOf(r)) === g).length);
+  const showPurchase = rows.some((r) => pickNumber(r, ["purchase_total"]) > 0);
+  return {
+    title: "Riwayat Inventory",
+    filterLabel,
+    landscape: true,
+    summary: [
+      { label: "Total Aktivitas", value: `${formatNumber(rows.length)} Aktivitas` },
+      { label: "Stok Masuk", value: total("in") },
+      { label: "Stok Keluar", value: total("out") },
+      { label: "Penyesuaian", value: total("adjust") },
+    ],
+    tableTitle: "Aktivitas Stok",
+    tableSubtitle: `${formatNumber(rows.length)} aktivitas diexport`,
+    leftAlignedColumns: [0, 1, 2],
+    headers: [
+      "Tanggal",
+      "Barang",
+      "Kategori",
+      "Aktivitas",
+      "Stok Sebelum",
+      "Perubahan",
+      "Stok Sesudah",
+      ...(showPurchase ? ["Harga Pembelian"] : []),
+      "Petugas",
+      "Catatan",
+    ],
+    rows: rows.map((r) => {
+      const type = typeOf(r);
+      const unit = pickString(r, ["item_unit", "unit"], "");
+      const before = pickNumber(r, ["stock_before"]);
+      const after = pickNumber(r, ["stock_after"]);
+      const input = pickNumber(r, ["input_quantity"]);
+      const inputUnit = pickString(r, ["input_unit"], "");
+      const delta = after - before;
+      const purchase = pickNumber(r, ["purchase_total"]);
+      const created = pickString(r, ["created_at"], "");
+      return [
+        created ? formatDateTimeID(created) : "-",
+        pickString(r, ["item_name"], "Barang"),
+        pickString(r, ["category_name"], "Tanpa kategori"),
+        MOVEMENT_LABEL[type] ?? type,
+        `${qty(before)} ${unit}`.trim(),
+        input > 0 && inputUnit
+          ? `${type === "out" ? "-" : "+"}${qty(input)} ${inputUnit}`
+          : `${delta > 0 ? "+" : ""}${qty(delta)} ${unit}`.trim(),
+        `${qty(after)} ${unit}`.trim(),
+        ...(showPurchase ? [purchase > 0 ? formatRp(purchase) : "-"] : []),
+        pickString(r, ["actor_name"], "Sistem"),
+        pickString(r, ["note"], "-"),
+      ];
+    }),
+  };
+}
+
+function adjustmentExport(sessions: Row[]): ExportBody {
+  const sum = (key: string) => sessions.reduce((acc, r) => acc + pickNumber(r, [key]), 0);
+  const inspected = sum("inspected_count");
+  const adjusted = sum("adjusted_count");
+  const rows = sessions.flatMap((r) =>
+    extractList<Row>(r.items).map((d) => {
+      const unit = pickString(d, ["item_unit", "unit"], "");
+      const before = pickNumber(d, ["stock_before"]);
+      const after = pickNumber(d, ["stock_after"]);
+      const created = pickString(r, ["created_at"], "");
+      return [
+        created ? formatDateTimeID(created) : "-",
+        pickString(r, ["reference"], "-"),
+        pickString(d, ["item_name"], "-"),
+        `${qty(before)} ${unit}`.trim(),
+        `${qty(after)} ${unit}`.trim(),
+        `${after > before ? "+" : ""}${qty(after - before)} ${unit}`.trim(),
+        pickString(r, ["actor_name"], "Sistem"),
+        pickString(d, ["specific_reason"], "") || pickString(r, ["default_reason"], "-"),
+      ];
+    }),
+  );
+  return {
+    title: "Riwayat Penyesuaian Stok",
+    landscape: true,
+    summary: [
+      { label: "Total Kegiatan", value: `${formatNumber(sessions.length)} Kegiatan` },
+      { label: "Barang Diperiksa", value: formatNumber(inspected) },
+      { label: "Sesuai", value: formatNumber(inspected - adjusted) },
+      { label: "Disesuaikan", value: formatNumber(adjusted) },
+    ],
+    tableTitle: "Detail Penyesuaian",
+    tableSubtitle: `${formatNumber(rows.length)} barang diperiksa`,
+    leftAlignedColumns: [0, 1, 2],
+    headers: ["Tanggal", "Referensi", "Barang", "Stok Sistem", "Stok Fisik", "Selisih", "Petugas", "Alasan"],
+    rows,
+  };
+}
+
+function analyticsExport(root: Row, stats: { label: string; value: string }[]): ExportBody {
+  const summary = (root.summary ?? {}) as Row;
+  const total =
+    pickNumber(summary, ["total"]) ||
+    pickNumber(summary, ["incoming"]) + pickNumber(summary, ["outgoing"]) + pickNumber(summary, ["adjustments"]);
+  return {
+    title: "Analitik Inventory",
+    landscape: true,
+    summary: [
+      { label: "Total Aktivitas Stok", value: `${formatNumber(total)} Aktivitas` },
+      ...stats.map(({ label, value }) => ({ label, value })),
+    ],
+    tableTitle: "Aktivitas per Kategori dan Satuan",
+    leftAlignedColumns: [0, 1],
+    headers: ["Kategori", "Satuan", "Aktivitas", "Masuk", "Dipakai", "Disesuaikan"],
+    rows: extractList<Row>(root.category_units).map((r) => [
+      pickString(r, ["category_name"], "-"),
+      pickString(r, ["unit"], "-"),
+      pickNumber(r, ["activity_count"]),
+      pickNumber(r, ["incoming_count"]),
+      pickNumber(r, ["outgoing_count"]),
+      pickNumber(r, ["adjustment_count"]),
+    ]),
+    extraTables: [
+      {
+        title: "Barang Paling Sering Dipakai",
+        leftAlignedColumns: [0, 2],
+        headers: ["Barang", "Status", "Kategori", "Frekuensi", "Jumlah Dipakai"],
+        rows: extractList<Row>(root.top_items).map((r) => [
+          pickString(r, ["item_name"], "-"),
+          pickNumber(r, ["item_status"]) === 1 ? "Aktif" : "Diarsipkan",
+          pickString(r, ["category_name"], "-"),
+          pickNumber(r, ["outgoing_count"]),
+          `${qty(pickNumber(r, ["outgoing_quantity"]))} ${pickString(r, ["unit"], "")}`.trim(),
+        ]),
+      },
+    ],
+  };
+}
+
 function movementTable(rows: Row[], filter: MovementFilter, q: string): ReportTable {
   return {
     headers: ["Barang", "Jenis", "Jumlah", "Perubahan Stok", "Keterangan", "Oleh", "Tanggal"],
     empty: "Belum ada riwayat stok pada periode ini.",
-    rows: rows
-      .filter((r) => !filter || movementGroup(pickString(r, ["type"], "").toLowerCase()) === filter)
-      .filter((r) => `${pickString(r, ["item_name"], "")} ${pickString(r, ["note"], "")}`.toLowerCase().includes(q))
-      .map((r) => {
-        const type = pickString(r, ["type"], "").toLowerCase();
-        const before = pickNumber(r, ["stock_before"]);
-        const after = pickNumber(r, ["stock_after"]);
-        const created = pickString(r, ["created_at"], "");
-        return [
-          pickString(r, ["item_name"], "Barang"),
-          MOVEMENT_LABEL[type] ?? type,
-          {
-            text: `${after >= before ? "+" : "-"}${qty(Math.abs(after - before))} ${pickString(r, ["item_unit", "unit"], "")}`.trim(),
-            cls: after >= before ? "text-emerald-600" : "text-brand",
-          },
-          `${qty(before)} → ${qty(after)}`,
-          pickString(r, ["note"], "—"),
-          pickString(r, ["actor_name"], "Sistem"),
-          created ? formatDateTimeID(created) : "—",
-        ];
-      }),
+    rows: filterMovements(rows, filter, q).map((r) => {
+      const type = pickString(r, ["type"], "").toLowerCase();
+      const before = pickNumber(r, ["stock_before"]);
+      const after = pickNumber(r, ["stock_after"]);
+      const created = pickString(r, ["created_at"], "");
+      return [
+        pickString(r, ["item_name"], "Barang"),
+        MOVEMENT_LABEL[type] ?? type,
+        {
+          text: `${after >= before ? "+" : "-"}${qty(Math.abs(after - before))} ${pickString(r, ["item_unit", "unit"], "")}`.trim(),
+          cls: after >= before ? "text-emerald-600" : "text-brand",
+        },
+        `${qty(before)} → ${qty(after)}`,
+        pickString(r, ["note"], "—"),
+        pickString(r, ["actor_name"], "Sistem"),
+        created ? formatDateTimeID(created) : "—",
+      ];
+    }),
   };
 }
 
@@ -344,77 +527,42 @@ export default function InventoryOperationalClient() {
 
   const periodeLabel =
     startDate === endDate ? formatDateID(startDate) : `${formatDateID(startDate)} - ${formatDateID(endDate)}`;
-  const sectionLabel = SECTIONS.find((s) => s.id === section)?.label ?? "Inventory";
   const isStok = section === "stok";
-  const stokTable: ReportTable = {
-    headers: ["Barang", "Kategori", "Stok", "Stok Minimum", "Status", "Diperbarui"],
-    empty: "",
-    rows: visible.map((it) => [
-      it.name,
-      it.categoryName,
-      `${qty(it.stock)} ${it.unit}`,
-      `${qty(it.minimumStock)} ${it.unit}`,
-      { out: "Habis", low: "Hampir Habis", safe: "Aman" }[statusOf(it)],
-      it.updatedAt ? formatDateTimeID(it.updatedAt) : "—",
-    ]),
-  };
-  const [mainTable, ...extraTables] = isStok ? [stokTable] : tables;
-  const exportPayload: ExportReportPayload = {
+  const exportBase = {
     filename: `piposmart-inventory-${section}-${isStok ? getTodayYmd() : `${startDate}_${endDate}`}`,
-    title: `Laporan Inventory - ${sectionLabel}`,
     outletName: activeOutlet?.name,
-    periodLabel: isStok ? formatDateID(getTodayYmd()) : periodeLabel,
-    tableTitle: mainTable.title ?? sectionLabel,
-    summary: isStok
-      ? chips.map((c) => ({ label: c.id ? c.label : "Total Barang", value: formatNumber(c.total) }))
-      : stats.map(({ label, value }) => ({ label, value })),
-    headers: mainTable.headers,
-    rows: mainTable.rows.map((r) => r.map(cellText)),
-    leftAlignedColumns: mainTable.headers.map((_, i) => i),
-    extraTables: extraTables.map((t) => ({
-      title: t.title ?? "",
-      headers: t.headers,
-      rows: t.rows.map((r) => r.map(cellText)),
-      leftAlignedColumns: t.headers.map((_, i) => i),
-      emptyText: t.empty,
-    })),
+    periodLabel: isStok ? `Posisi stok ${formatDateID(getTodayYmd())}` : periodeLabel,
   };
-
-  const dateInput = (label: string, value: string, side: "start" | "end"): ReactNode => (
-    <input
-      type="date"
-      aria-label={label}
-      value={value}
-      min={getTwoYearsAgoYmd()}
-      max={getTodayYmd()}
-      onChange={(e) => {
-        const next =
-          side === "start"
-            ? clampDateRangeMax2Years(e.target.value, endDate, "start")
-            : clampDateRangeMax2Years(startDate, e.target.value, "end");
-        setStartDate(next.startDate);
-        setEndDate(next.endDate);
-      }}
-      className="bg-transparent font-semibold text-slate-800 outline-none"
-    />
-  );
+  const exportPayload: ExportReportPayload = {
+    ...exportBase,
+    ...(section === "stok"
+      ? stockExport(items, visible, chips.find((c) => c.id === status)?.label ?? "Semua")
+      : section === "riwayat"
+        ? movementExport(
+            filterMovements(extractList<Row>(data), movementType, q),
+            MOVEMENT_TABS.find((t) => t.id === movementType)?.label ?? "Semua",
+          )
+        : section === "penyesuaian"
+          ? adjustmentExport(filterSessions(extractList<Row>(data), startDate, endDate, q))
+          : analyticsExport(analytics, stats)),
+  };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">Inventory</h1>
-        <div className="flex items-center gap-2">
-          <ExportMenuButton payload={exportPayload} disabled={!ready} />
-          <button
-            type="button"
-            onClick={() => setNonce((n) => n + 1)}
-            aria-label="Muat ulang"
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
-          >
-            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-          </button>
-        </div>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title="Inventory"
+        subtitle="Stok barang, riwayat keluar masuk, dan penyesuaian stok outlet."
+      >
+        <ExportMenuButton payload={exportPayload} disabled={!ready} />
+        <button
+          type="button"
+          onClick={() => setNonce((n) => n + 1)}
+          aria-label="Muat ulang"
+          className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
+        >
+          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+        </button>
+      </PageHeader>
 
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <SlidingSegmentedControl
@@ -428,83 +576,42 @@ export default function InventoryOperationalClient() {
           }}
         />
         {section !== "analitik" && (
-          <div className="relative min-w-[220px] sm:w-72">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={isStok ? "Cari item" : "Cari nama barang atau keterangan"}
-              className="h-9 w-full rounded-xl border border-slate-200/90 bg-white pl-8 pr-3 text-xs shadow-2xs outline-none focus:border-brand"
-            />
-          </div>
+          <FilterSearch
+            value={search}
+            onChange={setSearch}
+            placeholder={isStok ? "Cari item" : "Cari nama barang atau keterangan"}
+          />
         )}
       </div>
 
       {isStok ? (
-        <div className="flex flex-wrap gap-2">
-          {chips.map((chip) => {
-            const selected = status === chip.id;
-            return (
-              <button
-                key={chip.label}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => setStatus(chip.id)}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs shadow-2xs transition ${
-                  selected ? "bg-brand font-bold text-white" : "bg-white font-medium text-slate-700 hover:text-brand"
-                }`}
-              >
-                {chip.label}
-                <span
-                  className={`min-w-5 rounded-full px-1.5 text-[10px] font-bold ${
-                    selected ? "bg-white text-brand" : "bg-slate-100 text-slate-500"
-                  }`}
-                >
-                  {chip.total}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        <SlidingSegmentedControl
+          layoutId="inventory-status"
+          variant="brand"
+          options={chips.map((c) => ({ id: c.id, label: `${c.label} (${c.total})` }))}
+          value={status}
+          onChange={setStatus}
+        />
       ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          <SlidingSegmentedControl
-            layoutId="inventory-period"
-            variant="brand"
-            options={PERIOD_PRESETS}
-            value={preset}
-            onChange={(next) => {
-              setPreset(next);
-              if (next !== "custom") {
-                const r = rangeFromPreset(next);
-                setStartDate(r.startDate);
-                setEndDate(r.endDate);
-              }
-            }}
-          />
-          <span className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200/85 bg-white px-3 text-xs font-bold text-slate-700 shadow-2xs">
-            <CalendarDays className="h-3.5 w-3.5 text-brand" />
-            {preset === "custom" ? (
-              <>
-                {dateInput("Tanggal mulai", startDate, "start")}
-                <span className="text-slate-400">–</span>
-                {dateInput("Tanggal selesai", endDate, "end")}
-              </>
-            ) : (
-              periodeLabel
-            )}
-          </span>
-          {section === "riwayat" && (
-            <SlidingSegmentedControl
-              layoutId="inventory-movement"
-              variant="white"
-              options={MOVEMENT_TABS}
-              value={movementType}
-              onChange={setMovementType}
+        <FilterBar
+          start={
+            <PeriodFilter
+              layoutId="inventory-period"
+              preset={preset}
+              startDate={startDate}
+              endDate={endDate}
+              onChange={(next, from, to) => {
+                setPreset(next);
+                setStartDate(from);
+                setEndDate(to);
+              }}
             />
+          }
+        >
+          {section === "riwayat" && (
+            <FilterSelect label="Jenis" value={movementType} options={MOVEMENT_TABS} onChange={setMovementType} />
           )}
-        </div>
+        </FilterBar>
       )}
 
       {error && (

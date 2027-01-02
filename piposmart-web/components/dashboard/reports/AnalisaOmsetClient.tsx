@@ -16,6 +16,8 @@ import {
   X,
 } from "lucide-react";
 
+import { useFirstLoad } from "@/lib/dashboard/use-first-load";
+import PageHeader from "@/components/dashboard/PageHeader";
 import AnalyticsBarChart from "@/components/dashboard/charts/AnalyticsBarChart";
 import { AnalyticsSkeleton } from "@/components/dashboard/charts/AnalyticsSkeleton";
 import ExportMenuButton from "@/components/dashboard/charts/ExportMenuButton";
@@ -91,6 +93,7 @@ export default function AnalisaOmsetClient({
   const [showInfo, setShowInfo] = useState(false);
   const [nonce, setNonce] = useState(0);
   const [loading, setLoading] = useState(true);
+  const firstLoad = useFirstLoad(loading);
   const [error, setError] = useState("");
   const [raw, setRaw] = useState<unknown>(null);
 
@@ -258,14 +261,12 @@ export default function AnalisaOmsetClient({
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header Clean */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2">
-            <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">
-              Analisa Omset
-            </h1>
+      <PageHeader
+        title="Analisa Omset"
+        subtitle="Perkembangan omset outlet dari bulan ke bulan."
+        badge={
             <button
               type="button"
               onClick={() => setShowInfo((v) => !v)}
@@ -275,34 +276,34 @@ export default function AnalisaOmsetClient({
             >
               <Info className="h-3.5 w-3.5" />
             </button>
-          </div>
-          {reportSwitcher}
-        </div>
+        }
+      >
+        {reportSwitcher}
+        <ExportMenuButton payload={exportPayload} disabled={loading} />
+        <button
+          type="button"
+          onClick={() => setNonce((n) => n + 1)}
+          aria-label="Muat ulang"
+          className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
+        >
+          <RefreshCw className={`h-4 w-4 transition-transform duration-300 ${loading ? "animate-spin" : ""}`} />
+        </button>
+      </PageHeader>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {selected && (
-            <span className="inline-flex h-9 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-800 shadow-2xs">
-              <CalendarDays className="h-3.5 w-3.5 text-brand" />
-              {selected.fullLabel}
-            </span>
-          )}
-          <SlidingSegmentedControl
-            layoutId="analisa-months-pill"
-            variant="brand"
-            options={MONTH_OPTIONS}
-            value={months}
-            onChange={setMonths}
-          />
-          <ExportMenuButton payload={exportPayload} disabled={loading} />
-          <button
-            type="button"
-            onClick={() => setNonce((n) => n + 1)}
-            aria-label="Muat ulang"
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
-          >
-            <RefreshCw className={`h-4 w-4 transition-transform duration-300 ${loading ? "animate-spin" : ""}`} />
-          </button>
-        </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <SlidingSegmentedControl
+          layoutId="analisa-months-pill"
+          variant="brand"
+          options={MONTH_OPTIONS}
+          value={months}
+          onChange={setMonths}
+        />
+        {selected && (
+          <span className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200/90 bg-white px-3 text-xs font-bold text-slate-700 shadow-2xs">
+            <CalendarDays className="h-3.5 w-3.5 text-brand" />
+            {selected.fullLabel}
+          </span>
+        )}
       </div>
 
       {/* Penjelasan Detail (selaras info_dialog mobile) */}
@@ -331,7 +332,7 @@ export default function AnalisaOmsetClient({
         </div>
       )}
 
-      {loading ? (
+      {firstLoad ? (
         <AnalyticsSkeleton cards={4} withChart withTable />
       ) : items.length === 0 ? (
         <div className={`rounded-2xl border border-slate-200/80 bg-white p-12 text-center text-sm font-semibold text-slate-500 ${CARD_SHADOW_CLS}`}>

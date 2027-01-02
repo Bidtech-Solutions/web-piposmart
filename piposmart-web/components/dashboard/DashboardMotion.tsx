@@ -99,7 +99,7 @@ export function SlidingSegmentedControl<T extends string>({
 }) {
   return (
     <div
-      className={`inline-flex min-h-9 flex-wrap items-center gap-0.5 rounded-xl border border-slate-200/90 bg-slate-100/95 p-[3px] shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] ${className}`}
+      className={`inline-flex min-h-10 max-w-full flex-wrap items-center gap-0.5 rounded-xl max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[scrollbar-width:none] max-sm:[&>button]:shrink-0 border border-slate-200/90 bg-slate-100/95 p-[3px] shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] ${className}`}
     >
       {options.map((opt) => {
         const active = opt.id === value;
@@ -108,7 +108,7 @@ export function SlidingSegmentedControl<T extends string>({
             key={opt.id}
             type="button"
             onClick={() => onChange(opt.id)}
-            className={`relative h-7 min-w-23 cursor-pointer whitespace-nowrap rounded-lg px-3 text-center text-xs font-semibold transition-colors duration-150 ${
+            className={`relative h-8 min-w-23 cursor-pointer whitespace-nowrap rounded-lg px-3 text-center text-xs font-semibold transition-colors duration-150 ${
               active
                 ? variant === "brand"
                   ? "text-white"

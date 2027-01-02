@@ -4,15 +4,18 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Clock,
   Layers,
-  Percent,
   RefreshCw,
   Search,
   Shirt,
   Sparkles,
 } from "lucide-react";
 
+import { useFirstLoad } from "@/lib/dashboard/use-first-load";
+import DiscountTicket, { type DiscountState } from "@/components/dashboard/DiscountTicket";
+import PageHeader from "@/components/dashboard/PageHeader";
 import { AnalyticsSkeleton } from "@/components/dashboard/charts/AnalyticsSkeleton";
 import {
+  MotionCard,
   MotionSection,
   SlidingSegmentedControl,
 } from "@/components/dashboard/DashboardMotion";
@@ -20,8 +23,8 @@ import {
   dashFetch,
   extractList,
   formatDateID,
-  formatNumber,
   formatRp,
+  toYmd,
   pickNumber,
   pickString,
 } from "@/lib/dashboard/client";
@@ -63,19 +66,30 @@ type DiscountItem = {
 };
 
 const HARI_LABEL: Record<string, string> = {
-  "1": "Sen",
-  "2": "Sel",
-  "3": "Rab",
-  "4": "Kam",
-  "5": "Jum",
-  "6": "Sab",
-  "7": "Min",
+  "1": "Senin",
+  "2": "Selasa",
+  "3": "Rabu",
+  "4": "Kamis",
+  "5": "Jumat",
+  "6": "Sabtu",
+  "7": "Minggu",
 };
+
+/** Diskon berulang tidak punya tanggal berakhir; selain itu berlaku sampai akhir hari terakhirnya. */
+function discountState(d: DiscountItem): DiscountState {
+  if (d.status !== 1) return "nonaktif";
+  if (d.jadwalTipe === "hari_berulang") return "aktif";
+  const today = toYmd(new Date());
+  if (d.akhir && toYmd(new Date(d.akhir)) < today) return "kedaluwarsa";
+  if (d.mulai && toYmd(new Date(d.mulai)) > today) return "belum-mulai";
+  return "aktif";
+}
 
 export default function ServicesCatalogClient() {
   const [tab, setTab] = useState<CatalogTab>("layanan");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
+  const firstLoad = useFirstLoad(loading);
   const [error, setError] = useState("");
   const [nonce, setNonce] = useState(0);
 
@@ -227,25 +241,19 @@ export default function ServicesCatalogClient() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">
-            Layanan &amp; Harga
-          </h1>
-          <p className="text-xs font-medium text-slate-500">
-            Katalog layanan laundry beserta daftar produk, item satuan, pilihan parfum, dan promo
-            diskon.
-          </p>
-        </div>
+      <PageHeader
+        title="Layanan & Harga"
+        subtitle="Katalog layanan, item satuan, parfum, dan promo diskon outlet."
+      >
         <button
           type="button"
           onClick={() => setNonce((n) => n + 1)}
           aria-label="Muat ulang"
-          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
+          className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
         </button>
-      </div>
+      </PageHeader>
 
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <SlidingSegmentedControl
@@ -268,7 +276,7 @@ export default function ServicesCatalogClient() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Cari di katalog..."
-            className="w-full rounded-xl border border-slate-200/90 bg-white h-9 pl-8 pr-3 text-xs shadow-2xs outline-none focus:border-brand"
+            className="w-full rounded-xl border border-slate-200/90 bg-white h-10 pl-8 pr-3 text-xs shadow-2xs outline-none focus:border-brand"
           />
         </div>
       </div>
@@ -279,7 +287,7 @@ export default function ServicesCatalogClient() {
         </div>
       )}
 
-      {loading ? (
+      {firstLoad ? (
         <AnalyticsSkeleton cards={3} withTable={false} />
       ) : tab === "layanan" ? (
         <MotionSection className="space-y-4">
@@ -413,48 +421,40 @@ export default function ServicesCatalogClient() {
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {filteredDiscounts.map((d) => {
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {filteredDiscounts.map((d, i) => {
             const isPercent = d.tipe.toLowerCase().includes("persen") || d.tipe.includes("%");
+            const value = isPercent ? `${d.nilai.toLocaleString("id-ID", { maximumFractionDigits: 2 })}%` : formatRp(d.nilai);
             const hariList = d.hari
-              ? d.hari
-                  .split(",")
-                  .map((h) => HARI_LABEL[h.trim()] ?? h.trim())
-                  .join(", ")
-              : "";
+              .split(",")
+              .map((h) => HARI_LABEL[h.trim()] ?? h.trim())
+              .filter(Boolean)
+              .join(", ");
+            const schedule =
+              d.jadwalTipe === "hari_berulang" && hariList
+                ? `Setiap ${hariList}`
+                : d.mulai && d.akhir
+                  ? `${formatDateID(d.mulai)} – ${formatDateID(d.akhir)}`
+                  : "Berlaku sesuai pengaturan";
             return (
-              <div
-                key={d.id}
-                className={`dash-card-interactive flex items-start justify-between gap-3 rounded-2xl border border-slate-200/85 bg-white p-4.5 ${CARD_SHADOW_CLS}`}
-              >
-                <div className="flex items-start gap-3">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
-                    <Percent className="h-4 w-4" />
-                  </span>
-                  <div>
-                    <div className="font-heading text-sm font-extrabold text-slate-900">{d.nama}</div>
-                    <div className="mt-0.5 font-heading text-base font-extrabold tabular-nums text-brand">
-                      {isPercent ? `${formatNumber(d.nilai)}%` : formatRp(d.nilai)}
-                    </div>
-                    <div className="mt-1 text-[11px] font-medium text-slate-500">
-                      {d.jadwalTipe === "hari_berulang" && hariList
-                        ? `Berulang tiap: ${hariList}`
-                        : d.mulai && d.akhir
-                          ? `${formatDateID(d.mulai)} – ${formatDateID(d.akhir)}`
-                          : "Berlaku sesuai pengaturan"}
-                    </div>
-                  </div>
-                </div>
-                <span
-                  className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                    d.status === 1 ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"
-                  }`}
-                >
-                  {d.status === 1 ? "Aktif" : "Nonaktif"}
-                </span>
-              </div>
+              <MotionCard key={d.id} index={i}>
+                <DiscountTicket
+                  value={value}
+                  name={d.nama}
+                  description={`Potongan ${value} untuk setiap transaksi`}
+                  schedule={schedule}
+                  state={discountState(d)}
+                />
+              </MotionCard>
             );
           })}
+          {filteredDiscounts.length === 0 && (
+            <div
+              className={`col-span-full rounded-2xl border border-slate-200/85 bg-white p-10 text-center text-xs font-medium text-slate-500 ${CARD_SHADOW_CLS}`}
+            >
+              {discounts.length === 0 ? "Belum ada diskon di outlet ini." : "Diskon tidak ditemukan."}
+            </div>
+          )}
         </div>
       )}
     </div>

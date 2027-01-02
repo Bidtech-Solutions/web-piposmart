@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Building2, CheckCircle2, MapPin, Phone, Store } from "lucide-react";
 
+import PageHeader from "@/components/dashboard/PageHeader";
 import { useDashboard } from "@/components/dashboard/DashboardContext";
 import { MotionCard } from "@/components/dashboard/DashboardMotion";
 
@@ -26,15 +27,10 @@ export default function OutletsClient() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">
-          Daftar Outlet
-        </h1>
-        <p className="text-xs font-medium text-slate-500">
-          Pilih cabang aktif untuk memantau laporan keuangan, transaksi, dan operasional cabang
-          tersebut.
-        </p>
-      </div>
+      <PageHeader
+        title="Daftar Outlet"
+        subtitle="Pilih cabang yang ingin dipantau di dashboard."
+      />
 
       {/* Ringkasan Cabang */}
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">

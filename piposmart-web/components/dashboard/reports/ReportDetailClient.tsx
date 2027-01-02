@@ -85,14 +85,14 @@ export default function ReportDetailClient({ slug }: { slug: ReportSlug }) {
         aria-expanded={switcherOpen}
         aria-label="Pilih jenis laporan"
         onClick={() => setSwitcherOpen((v) => !v)}
-        className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border h-9 px-3 text-xs font-semibold transition ${
+        className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border h-10 px-3 text-xs font-semibold transition ${
           switcherOpen
             ? "border-brand/40 bg-white text-slate-900 shadow-2xs ring-2 ring-brand/10"
             : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:text-slate-900"
         }`}
       >
         <ReportIcon slug={slug} className="h-5 w-5" />
-        <span>{meta.shortLabel}</span>
+        <span className="max-sm:max-w-18 max-sm:truncate">{meta.shortLabel}</span>
         <ChevronDown
           className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-200 ${
             switcherOpen ? "rotate-180 text-brand" : ""

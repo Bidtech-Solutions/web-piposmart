@@ -3,16 +3,16 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
-  CalendarDays,
   Clock,
   CreditCard,
   PieChart,
   RefreshCw,
-  RotateCcw,
-  Search,
   Users,
 } from "lucide-react";
 
+import { useFirstLoad } from "@/lib/dashboard/use-first-load";
+import { FilterBar, FilterReset, FilterSearch, PeriodFilter } from "@/components/dashboard/FilterBar";
+import PageHeader from "@/components/dashboard/PageHeader";
 import { AnalyticsSkeleton } from "@/components/dashboard/charts/AnalyticsSkeleton";
 import ExportMenuButton from "@/components/dashboard/charts/ExportMenuButton";
 import { useDashboard } from "@/components/dashboard/DashboardContext";
@@ -23,13 +23,10 @@ import {
 } from "@/components/dashboard/DashboardMotion";
 import { CardWatermark } from "@/components/dashboard/LaundryWatermark";
 import {
-  clampDateRangeMax2Years,
   dashFetch,
   formatDateID,
   formatNumber,
   formatRp,
-  getTodayYmd,
-  getTwoYearsAgoYmd,
   pickNumber,
   pickString,
   rangeFromPreset,
@@ -39,14 +36,6 @@ import type { ExportReportPayload } from "@/lib/dashboard/report-export";
 
 const CARD_SHADOW_CLS =
   "shadow-[0_2px_10px_-3px_rgba(15,23,42,0.08),0_4px_14px_-6px_rgba(15,23,42,0.06)]";
-
-const PERIOD_PRESETS = [
-  { id: "today", label: "Hari Ini" },
-  { id: "week", label: "Minggu Ini" },
-  { id: "month", label: "Bulan Ini" },
-  { id: "year", label: "Tahun Ini" },
-  { id: "custom", label: "Rentang Tanggal" },
-] as const;
 
 type PiutangTab = "jatuh_tempo" | "belum_jatuh_tempo";
 
@@ -117,6 +106,7 @@ export default function PiutangReportClient({
   const [nonce, setNonce] = useState(0);
 
   const [loading, setLoading] = useState(true);
+  const firstLoad = useFirstLoad(loading);
   const [error, setError] = useState("");
   const [raw, setRaw] = useState<Record<string, unknown> | null>(null);
 
@@ -218,10 +208,11 @@ export default function PiutangReportClient({
         periodLabel: periodRangeLabel,
         filterLabel: search || (activeTab === "jatuh_tempo" ? "Jatuh Tempo" : "Belum Jatuh Tempo"),
         summary: [
+          { label: "Total Sisa Piutang", value: formatRp(jtTotal + bjtTotal) },
           { label: "Jumlah Pelanggan", value: `${formatNumber(uniqueCust)} pelanggan` },
           { label: "Jumlah Transaksi", value: `${formatNumber(rows.length)} transaksi` },
-          { label: "Jatuh Tempo", value: formatRp(jtTotal || parsed.totalJatuhTempo) },
-          { label: "Belum Jatuh Tempo", value: formatRp(bjtTotal || parsed.totalBelumJatuhTempo) },
+          { label: "Jatuh Tempo", value: formatRp(jtTotal) },
+          { label: "Belum Jatuh Tempo", value: formatRp(bjtTotal) },
         ],
         tableTitle: "Detail Piutang Pelanggan",
         tableSubtitle: "Status piutang pelanggan pada periode aktif.",
@@ -241,8 +232,6 @@ export default function PiutangReportClient({
       activeOutlet?.name,
       activeTab,
       endDate,
-      parsed.totalBelumJatuhTempo,
-      parsed.totalJatuhTempo,
       periodRangeLabel,
       search,
       startDate,
@@ -294,117 +283,46 @@ export default function PiutangReportClient({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header Clean */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">
-            Laporan Piutang Pelanggan
-          </h1>
-          {reportSwitcher}
-        </div>
+      <PageHeader
+        title="Laporan Piutang Pelanggan"
+        subtitle="Tagihan pelanggan yang belum lunas dan jatuh temponya."
+      >
+        {reportSwitcher}
+        <ExportMenuButton
+          payload={baseExportPayload}
+          preparePayload={preparePiutangExportPayload}
+          disabled={loading}
+        />
+        <button
+          type="button"
+          onClick={() => setNonce((n) => n + 1)}
+          aria-label="Muat ulang"
+          className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
+        >
+          <RefreshCw className={`h-4 w-4 transition-transform duration-300 ${loading ? "animate-spin" : ""}`} />
+        </button>
+      </PageHeader>
 
-        <div className="flex items-center gap-2">
-          <ExportMenuButton
-            payload={baseExportPayload}
-            preparePayload={preparePiutangExportPayload}
-            disabled={loading}
-          />
-          <button
-            type="button"
-            onClick={() => setNonce((n) => n + 1)}
-            aria-label="Muat ulang"
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
-          >
-            <RefreshCw className={`h-4 w-4 transition-transform duration-300 ${loading ? "animate-spin" : ""}`} />
-          </button>
-        </div>
-      </div>
-
-      {/* Bar Filter Simpel */}
-      <div className="space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <SlidingSegmentedControl
-            layoutId="piutang-period-pill"
-            variant="brand"
-            options={PERIOD_PRESETS}
-            value={preset === "7d" || preset === "30d" ? "week" : preset}
-            onChange={(next) => {
-              if (next === "custom") {
-                setPreset("custom");
-              } else {
-                const r = rangeFromPreset(next);
-                setPreset(next);
-                setStartDate(r.startDate);
-                setEndDate(r.endDate);
-              }
+      <FilterBar
+        start={
+          <PeriodFilter
+            layoutId="piutang-period"
+            preset={preset}
+            startDate={startDate}
+            endDate={endDate}
+            onChange={(next, from, to) => {
+              setPreset(next);
+              setStartDate(from);
+              setEndDate(to);
             }}
           />
-
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-xl border border-slate-200/85 bg-white h-9 px-3 text-xs font-bold text-slate-700 ${CARD_SHADOW_CLS}`}
-            >
-              <CalendarDays className="h-3.5 w-3.5 text-brand" />
-              <span>{periodRangeLabel}</span>
-            </span>
-            <div className="relative min-w-[200px] sm:w-64">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-              <input
-                type="search"
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Cari pelanggan / nomor nota..."
-                className="w-full rounded-xl border border-slate-200 bg-white h-9 pl-8 pr-3 text-xs font-medium text-slate-900 shadow-2xs outline-none focus:border-brand"
-              />
-            </div>
-            {hasActiveFilter && (
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-slate-200 bg-white h-9 px-2.5 text-xs font-semibold text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>Reset</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {preset === "custom" && (
-          <div className={`inline-flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-white min-h-9 px-3.5 py-1 text-xs ${CARD_SHADOW_CLS}`}>
-            <span className="font-bold text-slate-600">Rentang Tanggal:</span>
-            <input
-              type="date"
-              aria-label="Tanggal mulai"
-              min={getTwoYearsAgoYmd()}
-              max={getTodayYmd()}
-              value={startDate}
-              onChange={(e) => {
-                const clamped = clampDateRangeMax2Years(e.target.value, endDate, "start");
-                setStartDate(clamped.startDate);
-                setEndDate(clamped.endDate);
-              }}
-              className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-brand focus:bg-white"
-            />
-            <span className="font-semibold text-slate-400">s/d</span>
-            <input
-              type="date"
-              aria-label="Tanggal selesai"
-              min={getTwoYearsAgoYmd()}
-              max={getTodayYmd()}
-              value={endDate}
-              onChange={(e) => {
-                const clamped = clampDateRangeMax2Years(startDate, e.target.value, "end");
-                setStartDate(clamped.startDate);
-                setEndDate(clamped.endDate);
-              }}
-              className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-brand focus:bg-white"
-            />
-            <span className="text-[11px] font-medium text-slate-400">· Maks. 2 tahun</span>
-          </div>
-        )}
-      </div>
+        }
+      >
+        <FilterReset show={hasActiveFilter} onClick={resetFilters} />
+        <FilterSearch value={searchInput} onChange={setSearchInput} placeholder="Cari pelanggan / nomor nota..." />
+      </FilterBar>
 
       {error && (
         <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800">
@@ -412,10 +330,13 @@ export default function PiutangReportClient({
         </div>
       )}
 
-      {loading ? (
+      {firstLoad ? (
         <AnalyticsSkeleton cards={4} withChart={false} withTable />
       ) : (
-        <>
+        <div
+          aria-busy={loading}
+          className={`space-y-5 transition-opacity duration-200 ${loading ? "opacity-60" : ""}`}
+        >
           {/* BLOK 1: HERO TOTAL SISA PIUTANG (RAMPING lg:col-span-4, WATERMARK TENGAH KANAN) */}
           <section className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
             <MotionCard index={0} className="lg:col-span-4">
@@ -762,7 +683,7 @@ export default function PiutangReportClient({
               )}
             </section>
           </MotionSection>
-        </>
+        </div>
       )}
     </div>
   );

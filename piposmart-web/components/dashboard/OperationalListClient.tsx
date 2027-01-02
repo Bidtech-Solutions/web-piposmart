@@ -103,9 +103,9 @@ export default function OperationalListClient({
         <button
           type="button"
           onClick={() => setNonce((n) => n + 1)}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white h-9 px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white h-10 px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
           Muat Ulang
         </button>
       </header>
@@ -142,7 +142,7 @@ export default function OperationalListClient({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Cari data..."
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 h-9 pl-9 pr-3 text-xs text-slate-900 outline-none focus:border-brand focus:bg-white"
+            className="w-full rounded-xl border border-slate-200 bg-slate-50 h-10 pl-9 pr-3 text-xs text-slate-900 outline-none focus:border-brand focus:bg-white"
           />
         </div>
       </div>

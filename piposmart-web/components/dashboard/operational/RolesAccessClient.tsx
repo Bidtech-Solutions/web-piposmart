@@ -10,22 +10,20 @@ import {
   ClipboardCheck,
   Crown,
   Eye,
-  Lock,
   Package,
-  Pencil,
-  Plus,
   Receipt,
   RefreshCw,
   Search,
   ShieldCheck,
   SlidersHorizontal,
-  Trash2,
   UserCheck,
   Users,
   Wallet,
   X,
 } from "lucide-react";
 
+import { useFirstLoad } from "@/lib/dashboard/use-first-load";
+import PageHeader from "@/components/dashboard/PageHeader";
 import { AnalyticsSkeleton } from "@/components/dashboard/charts/AnalyticsSkeleton";
 import { useDashboard } from "@/components/dashboard/DashboardContext";
 import { MotionCard, MotionSection } from "@/components/dashboard/DashboardMotion";
@@ -54,8 +52,6 @@ const UI_MODULE_MAPPING: Record<string, string[]> = {
   laporan: ["laporan"],
   membership: ["membership"],
 };
-
-const EXPLICIT_MODULES = ["absensi", "payroll", "inventory", "membership"] as const;
 
 const UI_MODULES = Object.keys(UI_MODULE_MAPPING);
 
@@ -212,23 +208,6 @@ function backendToUiPermissions(backend: PermissionMap): Record<string, string[]
   return ui;
 }
 
-function uiToBackendPermissions(ui: Record<string, string[]>): Record<string, string[]> {
-  const out: Record<string, string[]> = {};
-  for (const [uiMod, actions] of Object.entries(ui)) {
-    if (!actions || actions.length === 0) continue;
-    const keys = UI_MODULE_MAPPING[uiMod] ?? [uiMod];
-    for (const k of keys) {
-      out[k] = [...actions];
-    }
-  }
-  for (const key of EXPLICIT_MODULES) {
-    if (!Object.prototype.hasOwnProperty.call(out, key)) {
-      out[key] = [];
-    }
-  }
-  return out;
-}
-
 type RoleItem = {
   id: string;
   nama: string;
@@ -237,31 +216,20 @@ type RoleItem = {
 };
 
 export default function RolesAccessClient() {
-  const { user, activeOutlet } = useDashboard();
-  const isOwner = user?.actorType === "user";
+  const { activeOutlet } = useDashboard();
 
   const [roles, setRoles] = useState<RoleItem[]>([]);
   const [empCountByRole, setEmpCountByRole] = useState<Record<string, number>>({});
   const [totalEmployees, setTotalEmployees] = useState(0);
   const [loading, setLoading] = useState(true);
+  const firstLoad = useFirstLoad(loading);
   const [error, setError] = useState("");
-  const [toast, setToast] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [search, setSearch] = useState("");
   const [nonce, setNonce] = useState(0);
 
-  // Form Modal State
-  const [formOpen, setFormOpen] = useState(false);
-  const [editingRole, setEditingRole] = useState<RoleItem | null>(null);
-  const [readOnlyModal, setReadOnlyModal] = useState(false);
-  const [roleNama, setRoleNama] = useState("");
-  const [selectedPerms, setSelectedPerms] = useState<Record<string, string[]>>({});
+  // Role yang sedang dilihat rinciannya
+  const [detail, setDetail] = useState<RoleItem | null>(null);
   const [expandedModule, setExpandedModule] = useState<string>("transaksi");
-  const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState("");
-
-  // Delete Confirm Modal State
-  const [deleteTarget, setDeleteTarget] = useState<RoleItem | null>(null);
-  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -312,12 +280,6 @@ export default function RolesAccessClient() {
     };
   }, [nonce, activeOutlet?.id]);
 
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 4000);
-    return () => clearTimeout(t);
-  }, [toast]);
-
   const filteredRoles = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return roles;
@@ -331,200 +293,34 @@ export default function RolesAccessClient() {
     );
   }, [roles, search]);
 
-  function openCreateModal() {
-    setEditingRole(null);
-    setReadOnlyModal(false);
-    setRoleNama("");
-    setSelectedPerms({});
-    setExpandedModule("transaksi");
-    setFormError("");
-    setFormOpen(true);
+  function openDetail(role: RoleItem) {
+    setDetail(role);
+    setExpandedModule(UI_MODULES.find((m) => (role.uiPermissions[m]?.length ?? 0) > 0) ?? "transaksi");
   }
 
-  function openEditModal(role: RoleItem, viewOnly = false) {
-    setEditingRole(role);
-    setReadOnlyModal(viewOnly);
-    setRoleNama(role.nama);
-    setSelectedPerms(
-      Object.fromEntries(Object.entries(role.uiPermissions).map(([k, v]) => [k, [...v]])),
-    );
-    const firstActive = UI_MODULES.find((m) => (role.uiPermissions[m]?.length ?? 0) > 0);
-    setExpandedModule(firstActive ?? "transaksi");
-    setFormError("");
-    setFormOpen(true);
-  }
-
-  function togglePermission(moduleKey: string, action: string) {
-    if (readOnlyModal) return;
-    setSelectedPerms((prev) => {
-      const next = { ...prev };
-      const cur = new Set(next[moduleKey] ?? []);
-
-      if (action === "all") {
-        if (cur.has("all")) {
-          cur.delete("all");
-        } else {
-          next[moduleKey] = ["all"];
-          return next;
-        }
-      } else {
-        cur.delete("all");
-        if (cur.has(action)) cur.delete(action);
-        else cur.add(action);
-      }
-
-      if (cur.size === 0) {
-        delete next[moduleKey];
-      } else {
-        next[moduleKey] = Array.from(cur);
-      }
-      return next;
-    });
-  }
-
-  function enableAllModules() {
-    if (readOnlyModal) return;
-    const all: Record<string, string[]> = {};
-    for (const m of UI_MODULES) all[m] = ["all"];
-    setSelectedPerms(all);
-  }
-
-  function clearAllModules() {
-    if (readOnlyModal) return;
-    setSelectedPerms({});
-  }
-
-  const totalSelectedActions = useMemo(
-    () => Object.values(selectedPerms).reduce((sum, arr) => sum + arr.length, 0),
-    [selectedPerms],
-  );
-
-  async function handleSaveRole(e: React.FormEvent) {
-    e.preventDefault();
-    if (readOnlyModal) return;
-    const cleanName = roleNama.trim().toUpperCase();
-    if (!cleanName) {
-      setFormError("Nama role wajib diisi.");
-      return;
-    }
-    if (Object.keys(selectedPerms).length === 0) {
-      setFormError("Minimal pilih satu izin akses modul.");
-      return;
-    }
-
-    setSaving(true);
-    setFormError("");
-    try {
-      const permission = uiToBackendPermissions(selectedPerms);
-      if (editingRole) {
-        await dashFetch(`roles/${encodeURIComponent(editingRole.id)}`, {
-          method: "PUT",
-          body: JSON.stringify({ nama: cleanName, permission }),
-        });
-        setToast({ type: "ok", text: `Role ${cleanName} berhasil diperbarui.` });
-      } else {
-        await dashFetch("roles", {
-          method: "POST",
-          body: JSON.stringify({ nama: cleanName, permission }),
-        });
-        setToast({ type: "ok", text: `Role ${cleanName} berhasil ditambahkan.` });
-      }
-      setFormOpen(false);
-      setNonce((n) => n + 1);
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : "Gagal menyimpan hak akses role.");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function handleConfirmDelete() {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    try {
-      await dashFetch(`roles/${encodeURIComponent(deleteTarget.id)}`, {
-        method: "DELETE",
-      });
-      setToast({ type: "ok", text: `Role ${deleteTarget.nama} berhasil dihapus.` });
-      setDeleteTarget(null);
-      setNonce((n) => n + 1);
-    } catch (err) {
-      setToast({
-        type: "err",
-        text: err instanceof Error ? err.message : "Gagal menghapus role.",
-      });
-      setDeleteTarget(null);
-    } finally {
-      setDeleting(false);
-    }
-  }
+  const detailPerms = detail?.uiPermissions ?? {};
+  const detailActionCount = Object.values(detailPerms).reduce((sum, arr) => sum + arr.length, 0);
 
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">
-            Hak Akses &amp; Role
-          </h1>
-          <p className="text-xs font-medium text-slate-500">
-            Atur role karyawan dan izin akses per modul outlet, tersinkronisasi langsung dengan API
-            aplikasi mobile.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {isOwner ? (
-            <button
-              type="button"
-              onClick={openCreateModal}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 text-xs font-bold text-white shadow-sm shadow-brand/25 transition hover:bg-brand/90 active:scale-[0.98]"
-            >
-              <Plus className="h-4 w-4" />
-              <span>Tambah Role</span>
-            </button>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white h-9 px-3 text-xs font-semibold text-slate-500">
-              <Lock className="h-3.5 w-3.5" />
-              <span>Mode Lihat Saja</span>
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={() => setNonce((n) => n + 1)}
-            aria-label="Muat ulang"
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
-          >
-            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-          </button>
-        </div>
-      </div>
-
-      {/* Toast Feedback */}
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            className={`flex items-center justify-between gap-2 rounded-2xl border px-4 py-2.5 text-xs font-semibold ${
-              toast.type === "ok"
-                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                : "border-red-200 bg-red-50 text-red-800"
-            }`}
-          >
-            <span>{toast.text}</span>
-            <button
-              type="button"
-              onClick={() => setToast(null)}
-              className="cursor-pointer opacity-70 hover:opacity-100"
-              aria-label="Tutup notifikasi"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <PageHeader
+        title="Hak Akses & Role"
+        subtitle="Role dan izin karyawan. Ubah atau tambah role lewat aplikasi mobile."
+      >
+        <span className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-500">
+          <Eye className="h-3.5 w-3.5" />
+          <span>Lihat Saja</span>
+        </span>
+        <button
+          type="button"
+          onClick={() => setNonce((n) => n + 1)}
+          aria-label="Muat ulang"
+          className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
+        >
+          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+        </button>
+      </PageHeader>
 
       {/* KPI Ringkasan */}
       <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
@@ -581,17 +377,13 @@ export default function RolesAccessClient() {
               className="dash-watermark pointer-events-none absolute top-1/2 right-2 h-16 w-16 -translate-y-1/2 select-none text-slate-900 opacity-[0.04]"
             />
             <div className="relative z-10 flex items-center gap-3">
-              <span
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                  isOwner ? "bg-emerald-50 text-emerald-600" : "bg-slate-100 text-slate-500"
-                }`}
-              >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
                 <BadgeCheck className="h-5 w-5" />
               </span>
               <div>
-                <div className="text-xs font-semibold text-slate-500">Hak Kelola Role</div>
+                <div className="text-xs font-semibold text-slate-500">Pengaturan Role</div>
                 <div className="mt-0.5 font-heading text-base font-extrabold text-slate-900">
-                  {isOwner ? "Owner (Akses Penuh)" : "Karyawan (Lihat Saja)"}
+                  Di aplikasi mobile
                 </div>
               </div>
             </div>
@@ -608,7 +400,7 @@ export default function RolesAccessClient() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Cari nama role atau modul..."
-            className="w-full rounded-xl border border-slate-200/90 bg-white h-9 pl-8 pr-3 text-xs font-medium text-slate-900 shadow-2xs outline-none focus:border-brand"
+            className="w-full rounded-xl border border-slate-200/90 bg-white h-10 pl-8 pr-3 text-xs font-medium text-slate-900 shadow-2xs outline-none focus:border-brand"
           />
         </div>
         <span className="text-xs font-semibold text-slate-400">
@@ -625,7 +417,7 @@ export default function RolesAccessClient() {
         </div>
       )}
 
-      {loading ? (
+      {firstLoad ? (
         <AnalyticsSkeleton cards={0} withTable />
       ) : filteredRoles.length === 0 ? (
         <div
@@ -636,8 +428,8 @@ export default function RolesAccessClient() {
             {roles.length === 0 ? "Belum ada role terdaftar" : "Role tidak ditemukan"}
           </div>
           <p className="mt-1 text-xs font-medium text-slate-500">
-            {roles.length === 0 && isOwner
-              ? "Klik Tambah Role untuk membuat hak akses pertama bagi karyawan outlet."
+            {roles.length === 0
+              ? "Role yang dibuat owner di aplikasi mobile akan tampil di sini."
               : "Coba ubah kata kunci pencarian Anda."}
           </p>
         </div>
@@ -688,37 +480,14 @@ export default function RolesAccessClient() {
                       </div>
 
                       <div className="flex shrink-0 items-center gap-1">
-                        {isOwner ? (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(role, false)}
-                              title={`Edit role ${role.nama}`}
-                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-700 transition hover:border-brand/40 hover:text-brand"
-                            >
-                              <Pencil className="h-3 w-3" />
-                              <span>Edit</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setDeleteTarget(role)}
-                              title={`Hapus role ${role.nama}`}
-                              aria-label={`Hapus role ${role.nama}`}
-                              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-red-300 hover:bg-red-50 hover:text-red-600"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(role, true)}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-600 transition hover:border-brand/40 hover:text-brand"
-                          >
-                            <Eye className="h-3 w-3" />
-                            <span>Detail</span>
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => openDetail(role)}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-600 transition hover:border-brand/40 hover:text-brand"
+                        >
+                          <Eye className="h-3 w-3" />
+                          <span>Detail</span>
+                        </button>
                       </div>
                     </div>
 
@@ -757,15 +526,15 @@ export default function RolesAccessClient() {
         </MotionSection>
       )}
 
-      {/* Modal Tambah / Edit / Detail Role */}
+      {/* Modal Detail Role */}
       <AnimatePresence>
-        {formOpen && (
+        {detail && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-            onClick={() => !saving && setFormOpen(false)}
+            onClick={() => setDetail(null)}
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.96, y: 10 }}
@@ -783,21 +552,16 @@ export default function RolesAccessClient() {
                   </span>
                   <div>
                     <h2 className="font-heading text-base font-extrabold text-slate-900">
-                      {readOnlyModal
-                        ? `Detail Hak Akses · ${editingRole?.nama}`
-                        : editingRole
-                          ? `Edit Role · ${editingRole.nama}`
-                          : "Tambah Role Baru"}
+                      Detail Hak Akses · {detail.nama}
                     </h2>
                     <p className="text-[11px] font-medium text-slate-500">
-                      Konfigurasi 10 modul izin sesuai struktur aplikasi mobile PipoSmart
+                      {detailActionCount} izin aktif di {Object.keys(detailPerms).length} modul
                     </p>
                   </div>
                 </div>
                 <button
                   type="button"
-                  disabled={saving}
-                  onClick={() => setFormOpen(false)}
+                  onClick={() => setDetail(null)}
                   aria-label="Tutup modal"
                   className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition hover:bg-slate-50 hover:text-slate-900"
                 >
@@ -806,73 +570,14 @@ export default function RolesAccessClient() {
               </div>
 
               {/* Modal Body */}
-              <form id="role-access-form" onSubmit={handleSaveRole} className="dash-scroll flex-1 space-y-4 overflow-y-auto px-5 py-4">
-                {formError && (
-                  <div
-                    role="alert"
-                    className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700"
-                  >
-                    {formError}
-                  </div>
-                )}
-
-                <div>
-                  <label
-                    htmlFor="role-name-input"
-                    className="mb-1.5 block text-xs font-bold text-slate-700"
-                  >
-                    Nama Role
-                  </label>
-                  <input
-                    id="role-name-input"
-                    type="text"
-                    required
-                    disabled={readOnlyModal || saving}
-                    value={roleNama}
-                    onChange={(e) => setRoleNama(e.target.value)}
-                    placeholder="Contoh: KASIR, ADMIN OUTLET, PRODUKSI"
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm font-bold text-slate-900 uppercase outline-none focus:border-brand focus:bg-white disabled:opacity-75"
-                  />
-                </div>
-
-                {/* Module Header & Quick Controls */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <div>
-                    <div className="font-heading text-xs font-extrabold text-slate-900">
-                      Modul &amp; Izin Akses
-                    </div>
-                    <div className="text-[11px] font-medium text-slate-500">
-                      {totalSelectedActions} izin terpilih di {Object.keys(selectedPerms).length}{" "}
-                      modul
-                    </div>
-                  </div>
-                  {!readOnlyModal && (
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={enableAllModules}
-                        className="cursor-pointer rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-100"
-                      >
-                        Pilih Semua
-                      </button>
-                      <button
-                        type="button"
-                        onClick={clearAllModules}
-                        className="cursor-pointer rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-600 transition hover:bg-slate-50"
-                      >
-                        Kosongkan
-                      </button>
-                    </div>
-                  )}
-                </div>
-
+              <div className="dash-scroll flex-1 space-y-4 overflow-y-auto px-5 py-4">
                 {/* 10 Modul Accordions */}
                 <div className="space-y-2">
                   {UI_MODULES.map((mod) => {
                     const meta = MODULE_META[mod];
                     const Icon = meta.icon;
                     const acts = availableActions(mod);
-                    const picked = selectedPerms[mod] ?? [];
+                    const picked = detailPerms[mod] ?? [];
                     const isAll = picked.includes("all");
                     const isExpanded = expandedModule === mod;
 
@@ -926,21 +631,18 @@ export default function RolesAccessClient() {
                           <div className="border-t border-slate-100 bg-slate-50/50 px-3.5 py-3">
                             <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                               {acts.map((act) => {
-                                const checked = isAll ? act === "all" || true : picked.includes(act);
+                                const checked = isAll || picked.includes(act);
                                 const isDirectAll = act === "all" && isAll;
                                 const isImplicitByAll = act !== "all" && isAll;
                                 return (
-                                  <button
+                                  <div
                                     key={act}
-                                    type="button"
-                                    disabled={readOnlyModal}
-                                    onClick={() => togglePermission(mod, act)}
-                                    className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left text-xs font-semibold transition disabled:cursor-default ${
+                                    className={`flex items-center gap-2.5 rounded-lg border px-2.5 py-2 text-xs font-semibold ${
                                       isDirectAll
                                         ? "border-emerald-300 bg-emerald-50 text-emerald-800"
                                         : checked
                                           ? "border-brand/35 bg-[#fef0f0] text-brand"
-                                          : "border-slate-200/80 bg-white text-slate-700 hover:border-slate-300"
+                                          : "border-slate-200/80 bg-white text-slate-400"
                                     } ${isImplicitByAll ? "opacity-75" : ""}`}
                                   >
                                     <span
@@ -955,7 +657,8 @@ export default function RolesAccessClient() {
                                       {checked && <Check className="h-3 w-3" strokeWidth={3} />}
                                     </span>
                                     <span className="truncate">{actionLabel(act, mod)}</span>
-                                  </button>
+                                    <span className="sr-only">{checked ? "diizinkan" : "tidak diizinkan"}</span>
+                                  </div>
                                 );
                               })}
                             </div>
@@ -965,80 +668,16 @@ export default function RolesAccessClient() {
                     );
                   })}
                 </div>
-              </form>
+              </div>
 
               {/* Modal Footer */}
               <div className="flex items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3.5">
                 <button
                   type="button"
-                  disabled={saving}
-                  onClick={() => setFormOpen(false)}
+                  onClick={() => setDetail(null)}
                   className="cursor-pointer rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
                 >
-                  {readOnlyModal ? "Tutup" : "Batal"}
-                </button>
-                {!readOnlyModal && (
-                  <button
-                    type="submit"
-                    form="role-access-form"
-                    disabled={saving}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-xs font-bold text-white shadow-sm shadow-brand/25 transition hover:bg-brand/90 disabled:opacity-60"
-                  >
-                    {saving ? "Menyimpan..." : editingRole ? "Simpan Perubahan" : "Simpan Role"}
-                  </button>
-                )}
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Modal Konfirmasi Hapus Role */}
-      <AnimatePresence>
-        {deleteTarget && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-            onClick={() => !deleting && setDeleteTarget(null)}
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.96 }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl"
-            >
-              <div className="flex items-center gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600">
-                  <Trash2 className="h-5 w-5" />
-                </span>
-                <div>
-                  <h3 className="font-heading text-sm font-extrabold text-slate-900">
-                    Hapus Role {deleteTarget.nama}?
-                  </h3>
-                  <p className="mt-0.5 text-xs font-medium text-slate-500">
-                    Tindakan ini akan menghapus role dari outlet ini secara permanen.
-                  </p>
-                </div>
-              </div>
-              <div className="mt-5 flex justify-end gap-2">
-                <button
-                  type="button"
-                  disabled={deleting}
-                  onClick={() => setDeleteTarget(null)}
-                  className="cursor-pointer rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
-                >
-                  Batal
-                </button>
-                <button
-                  type="button"
-                  disabled={deleting}
-                  onClick={() => void handleConfirmDelete()}
-                  className="cursor-pointer rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-60"
-                >
-                  {deleting ? "Menghapus..." : "Ya, Hapus Role"}
+                  Tutup
                 </button>
               </div>
             </motion.div>

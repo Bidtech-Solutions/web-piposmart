@@ -9,7 +9,6 @@ import {
   PieChart,
   Receipt,
   RefreshCw,
-  RotateCcw,
   Search,
   ShoppingBag,
   Tag,
@@ -20,6 +19,9 @@ import {
   X,
 } from "lucide-react";
 
+import { useFirstLoad } from "@/lib/dashboard/use-first-load";
+import { FilterBar, FilterReset, PeriodFilter } from "@/components/dashboard/FilterBar";
+import PageHeader from "@/components/dashboard/PageHeader";
 import AnalyticsAreaChart from "@/components/dashboard/charts/AnalyticsAreaChart";
 import AnalyticsDonutChart, { type DonutSlice } from "@/components/dashboard/charts/AnalyticsDonutChart";
 import { AnalyticsSkeleton } from "@/components/dashboard/charts/AnalyticsSkeleton";
@@ -28,19 +30,15 @@ import { useDashboard } from "@/components/dashboard/DashboardContext";
 import {
   MotionCard,
   MotionSection,
-  SlidingSegmentedControl,
 } from "@/components/dashboard/DashboardMotion";
 import { CardWatermark, type WatermarkVariant } from "@/components/dashboard/LaundryWatermark";
 import {
-  clampDateRangeMax2Years,
   dashFetch,
   extractList,
   formatDateID,
   formatDateTimeID,
   formatNumber,
   formatRp,
-  getTodayYmd,
-  getTwoYearsAgoYmd,
   pickNumber,
   pickString,
   rangeFromPreset,
@@ -51,14 +49,6 @@ import { CHART_COLORS, DONUT_PALETTE, formatShortDate } from "@/lib/dashboard/re
 
 const CARD_SHADOW_CLS =
   "shadow-[0_2px_10px_-3px_rgba(15,23,42,0.08),0_4px_14px_-6px_rgba(15,23,42,0.06)]";
-
-const PERIOD_PRESETS = [
-  { id: "today", label: "Hari Ini" },
-  { id: "week", label: "Minggu Ini" },
-  { id: "month", label: "Bulan Ini" },
-  { id: "year", label: "Tahun Ini" },
-  { id: "custom", label: "Rentang Tanggal" },
-] as const;
 
 type ExpenseCategoryItem = {
   id: string;
@@ -125,6 +115,7 @@ export default function ExpenseReportClient({
   const [nonce, setNonce] = useState(0);
 
   const [loading, setLoading] = useState(true);
+  const firstLoad = useFirstLoad(loading);
   const [error, setError] = useState("");
   const [analisaRaw, setAnalisaRaw] = useState<Record<string, unknown> | null>(null);
   const [categoriesRaw, setCategoriesRaw] = useState<unknown>(null);
@@ -342,118 +333,55 @@ export default function ExpenseReportClient({
   const visibleCategories = showAllCategories ? parsed.categories : parsed.categories.slice(0, 3);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header Clean */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">
-            Laporan Pengeluaran
-          </h1>
-          {reportSwitcher}
-        </div>
+      <PageHeader
+        title="Laporan Pengeluaran"
+        subtitle="Biaya outlet per kategori dan riwayat pengeluarannya."
+      >
+        {reportSwitcher}
+        <ExportMenuButton
+          payload={baseExportPayload}
+          preparePayload={prepareExpenseExportPayload}
+          disabled={loading}
+        />
+        <button
+          type="button"
+          onClick={() => setNonce((n) => n + 1)}
+          aria-label="Muat ulang"
+          className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
+        >
+          <RefreshCw className={`h-4 w-4 transition-transform duration-300 ${loading ? "animate-spin" : ""}`} />
+        </button>
+      </PageHeader>
 
-        <div className="flex items-center gap-2">
-          <ExportMenuButton
-            payload={baseExportPayload}
-            preparePayload={prepareExpenseExportPayload}
-            disabled={loading}
+      <FilterBar
+        start={
+          <PeriodFilter
+            layoutId="expense-period"
+            preset={preset}
+            startDate={startDate}
+            endDate={endDate}
+            onChange={(next, from, to) => {
+              setPreset(next);
+              setStartDate(from);
+              setEndDate(to);
+            }}
           />
+        }
+      >
+        <FilterReset show={hasActiveFilter} onClick={resetFilters} />
+        {selectedKategoriName && (
           <button
             type="button"
-            onClick={() => setNonce((n) => n + 1)}
-            aria-label="Muat ulang"
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
+            onClick={() => setSelectedKategoriId("")}
+            className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-brand/50 bg-white px-3 text-xs font-bold text-brand shadow-2xs transition hover:bg-rose-50"
           >
-            <RefreshCw className={`h-4 w-4 transition-transform duration-300 ${loading ? "animate-spin" : ""}`} />
+            <span>Kategori: {selectedKategoriName}</span>
+            <X className="h-3.5 w-3.5" />
           </button>
-        </div>
-      </div>
-
-      {/* Bar Filter Simpel (Default Hari Ini + Minggu Ini, Bulan Ini, Tahun Ini, Rentang Tanggal) */}
-      <div className="space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <SlidingSegmentedControl
-              layoutId="expense-period-pill"
-              variant="brand"
-              options={PERIOD_PRESETS}
-              value={preset === "7d" || preset === "30d" ? "week" : preset}
-              onChange={(next) => {
-                if (next === "custom") {
-                  setPreset("custom");
-                } else {
-                  const r = rangeFromPreset(next);
-                  setPreset(next);
-                  setStartDate(r.startDate);
-                  setEndDate(r.endDate);
-                }
-              }}
-            />
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-xl border border-slate-200/85 bg-white h-9 px-3 text-xs font-bold text-slate-700 ${CARD_SHADOW_CLS}`}
-            >
-              <CalendarDays className="h-3.5 w-3.5 text-brand" />
-              <span>{periodRangeLabel}</span>
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {selectedKategoriName && (
-              <button
-                type="button"
-                onClick={() => setSelectedKategoriId("")}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-brand/30 bg-[#fef0f0] px-3 py-1 text-xs font-bold text-brand transition hover:bg-rose-100"
-              >
-                <span>Kategori: {selectedKategoriName}</span>
-                <X className="h-3 w-3" />
-              </button>
-            )}
-            {hasActiveFilter && (
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-slate-200 bg-white h-9 px-2.5 text-xs font-semibold text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-[0.98]"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>Reset</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {preset === "custom" && (
-          <div className={`inline-flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-white min-h-9 px-3.5 py-1 text-xs ${CARD_SHADOW_CLS}`}>
-            <span className="font-bold text-slate-600">Rentang (maks. 2 tahun):</span>
-            <input
-              type="date"
-              aria-label="Tanggal mulai"
-              value={startDate}
-              min={getTwoYearsAgoYmd()}
-              max={getTodayYmd()}
-              onChange={(e) => {
-                const clamped = clampDateRangeMax2Years(e.target.value, endDate, "start");
-                setStartDate(clamped.startDate);
-                setEndDate(clamped.endDate);
-              }}
-              className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-brand focus:bg-white"
-            />
-            <span className="font-semibold text-slate-400">s/d</span>
-            <input
-              type="date"
-              aria-label="Tanggal selesai"
-              value={endDate}
-              min={getTwoYearsAgoYmd()}
-              max={getTodayYmd()}
-              onChange={(e) => {
-                const clamped = clampDateRangeMax2Years(startDate, e.target.value, "end");
-                setStartDate(clamped.startDate);
-                setEndDate(clamped.endDate);
-              }}
-              className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-brand focus:bg-white"
-            />
-          </div>
         )}
-      </div>
+      </FilterBar>
 
       {error && (
         <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800">
@@ -461,10 +389,13 @@ export default function ExpenseReportClient({
         </div>
       )}
 
-      {loading ? (
+      {firstLoad ? (
         <AnalyticsSkeleton cards={4} withChart withTable />
       ) : (
-        <>
+        <div
+          aria-busy={loading}
+          className={`space-y-5 transition-opacity duration-200 ${loading ? "opacity-60" : ""}`}
+        >
           {/* BLOK 1: HERO CARD MERAH TOTAL PENGELUARAN (RAMPING & PADAT lg:col-span-4) + 3 CARD METRIK BERIKON */}
           <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
             <MotionCard index={0} className="lg:col-span-4">
@@ -733,7 +664,7 @@ export default function ExpenseReportClient({
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Cari nama / kategori / penginput..."
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 h-9 pl-8 pr-3 text-xs font-medium text-slate-900 outline-none focus:border-brand focus:bg-white"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 h-10 pl-8 pr-3 text-xs font-medium text-slate-900 outline-none focus:border-brand focus:bg-white"
                   />
                 </div>
               </div>
@@ -795,7 +726,7 @@ export default function ExpenseReportClient({
               )}
             </section>
           </MotionSection>
-        </>
+        </div>
       )}
 
       {/* Drawer Detail Pengeluaran (selaras PengeluaranDetailPage mobile) */}

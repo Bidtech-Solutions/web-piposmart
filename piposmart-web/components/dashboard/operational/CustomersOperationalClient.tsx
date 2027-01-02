@@ -15,6 +15,8 @@ import {
   X,
 } from "lucide-react";
 
+import { useFirstLoad } from "@/lib/dashboard/use-first-load";
+import PageHeader from "@/components/dashboard/PageHeader";
 import CustomerAvatar from "@/components/dashboard/CustomerAvatar";
 import { AnalyticsSkeleton } from "@/components/dashboard/charts/AnalyticsSkeleton";
 import { MotionCard, MotionSection } from "@/components/dashboard/DashboardMotion";
@@ -82,6 +84,7 @@ export default function CustomersOperationalClient() {
   const [rows, setRows] = useState<CustomerItem[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
+  const firstLoad = useFirstLoad(loading);
   const [error, setError] = useState("");
   const [nonce, setNonce] = useState(0);
   const [drawer, setDrawer] = useState<DrawerDetail | null>(null);
@@ -154,24 +157,19 @@ export default function CustomersOperationalClient() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">
-            Data Pelanggan
-          </h1>
-          <p className="text-xs font-medium text-slate-500">
-            Database pelanggan outlet beserta kontak WhatsApp, ringkasan transaksi, dan saldo deposit.
-          </p>
-        </div>
+      <PageHeader
+        title="Data Pelanggan"
+        subtitle="Kontak, ringkasan transaksi, dan saldo deposit pelanggan outlet."
+      >
         <button
           type="button"
           onClick={() => setNonce((n) => n + 1)}
           aria-label="Muat ulang"
-          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
+          className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
         </button>
-      </div>
+      </PageHeader>
 
       {/* KPI Cards */}
       <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
@@ -216,7 +214,7 @@ export default function CustomersOperationalClient() {
         </div>
       )}
 
-      {loading ? (
+      {firstLoad ? (
         <AnalyticsSkeleton cards={0} withTable />
       ) : (
         <MotionSection delay={0.08}>
@@ -232,7 +230,7 @@ export default function CustomersOperationalClient() {
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Cari nama, HP, kode..."
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 h-9 pl-8 pr-3 text-xs outline-none focus:border-brand focus:bg-white"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 h-10 pl-8 pr-3 text-xs outline-none focus:border-brand focus:bg-white"
                 />
               </div>
             </div>

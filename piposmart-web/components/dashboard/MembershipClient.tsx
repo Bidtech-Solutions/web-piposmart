@@ -6,7 +6,6 @@ import {
   AlertCircle,
   ArrowDownLeft,
   ArrowUpRight,
-  Building2,
   CalendarDays,
   Check,
   CheckCircle2,
@@ -28,6 +27,11 @@ import {
   X,
 } from "lucide-react";
 
+import { useFirstLoad } from "@/lib/dashboard/use-first-load";
+import PlanActiveDialog, { loadPlanActivation, type PlanActivation } from "@/components/dashboard/PlanActiveDialog";
+import PaymentNotice from "@/components/dashboard/PaymentNotice";
+import SubscriptionStatusCard from "@/components/dashboard/SubscriptionStatusCard";
+import PageHeader from "@/components/dashboard/PageHeader";
 import { useDashboard } from "@/components/dashboard/DashboardContext";
 import {
   MotionCard,
@@ -278,6 +282,7 @@ export default function MembershipClient() {
   const canManage = canAny(user, "membership", ["update"]);
 
   const [loading, setLoading] = useState(true);
+  const firstLoad = useFirstLoad(loading);
   const [error, setError] = useState("");
   const [toast, setToast] = useState<{ msg: string; isError?: boolean } | null>(null);
   const [nonce, setNonce] = useState(0);
@@ -307,6 +312,7 @@ export default function MembershipClient() {
   const [useRemainder, setUseRemainder] = useState(false);
 
   const [activeOrder, setActiveOrder] = useState<PaymentOrder | null>(null);
+  const [activation, setActivation] = useState<PlanActivation | null>(null);
   const [orderBusy, setOrderBusy] = useState(false);
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [proofNote, setProofNote] = useState("");
@@ -522,7 +528,12 @@ export default function MembershipClient() {
           }),
         });
         setCheckoutOpen(false);
-        showToast(`Paket ${selectedPlan.nama} berhasil diaktifkan dengan Saldo!`);
+        setActivation(
+          await loadPlanActivation(outletId, activeOutlet?.name ?? "", {
+            planName: selectedPlan.nama,
+            months: activeKind === "UPGRADE" ? null : selectedProduct.duration_months,
+          }),
+        );
         setNonce((n) => n + 1);
         return;
       }
@@ -561,12 +572,16 @@ export default function MembershipClient() {
       );
       const updated = (res?.order ?? res) as PaymentOrder;
       setActiveOrder(updated);
-      if (updated.status === "PAID") {
-        showToast(
-          updated.kind === "TOPUP"
-            ? "Pembayaran diterima! Saldo Anda telah bertambah."
-            : "Pembayaran diterima! Membership berhasil diaktifkan.",
+      if (updated.status === "PAID" && updated.kind !== "TOPUP") {
+        setActiveOrder(null);
+        setActivation(
+          await loadPlanActivation(updated.outlet_id, activeOutlet?.name ?? "", {
+            planName: updated.plan_code ? planNameOf(updated.plan_code) : "",
+            months: updated.kind === "UPGRADE" ? null : updated.duration_months || null,
+          }),
         );
+      } else if (updated.status === "PAID") {
+        showToast("Pembayaran diterima! Saldo Anda telah bertambah.");
       } else {
         showToast(`Status order: ${orderStatusMeta(updated.status).label}`);
       }
@@ -646,36 +661,27 @@ export default function MembershipClient() {
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">
-            Berlangganan &amp; Saldo
-          </h1>
-          <p className="text-xs font-medium text-slate-500">
-            Kelola paket membership <strong className="text-slate-700">{activeOutlet?.name}</strong>,
-            saldo owner, dan pembayaran langsung dari web.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setHistoryOpen(true)}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-brand/40 hover:text-brand"
-          >
-            <History className="h-3.5 w-3.5" />
-            Riwayat
-          </button>
-          <button
-            type="button"
-            onClick={() => setNonce((n) => n + 1)}
-            aria-label="Muat ulang"
-            className="flex h-8.5 w-8.5 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Berlangganan & Saldo"
+        subtitle={`Paket, saldo owner, dan pembayaran untuk ${activeOutlet?.name ?? "outlet ini"}.`}
+      >
+        <button
+          type="button"
+          onClick={() => setHistoryOpen(true)}
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-brand/40 hover:text-brand"
+        >
+          <History className="h-3.5 w-3.5" />
+          Riwayat
+        </button>
+        <button
+          type="button"
+          onClick={() => setNonce((n) => n + 1)}
+          aria-label="Muat ulang"
+          className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:border-brand/40 hover:text-brand active:scale-95"
+        >
+          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+        </button>
+      </PageHeader>
 
       {/* Toast */}
       <AnimatePresence>
@@ -706,179 +712,96 @@ export default function MembershipClient() {
         </div>
       )}
 
-      {loading ? (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          <div className="h-40 animate-pulse rounded-2xl bg-slate-200/70 lg:col-span-7" />
-          <div className="h-40 animate-pulse rounded-2xl bg-slate-200/70 lg:col-span-5" />
+      {firstLoad ? (
+        <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
+          <div className="h-56 animate-pulse rounded-3xl bg-slate-200/70 lg:col-span-8" />
+          <div className="h-56 animate-pulse rounded-3xl bg-slate-200/70 lg:col-span-4" />
         </div>
       ) : (
         <>
           {/* Baris Atas: Sama Tinggi (items-stretch) + Watermark */}
           <section className="grid grid-cols-1 items-stretch gap-3.5 lg:grid-cols-12">
-            <MotionCard index={0} className="lg:col-span-7">
-              {(() => {
-                const isActive = access?.status === "ACTIVE";
-                const isTrial = access?.status === "TRIAL";
-                const isSoon = isActive && (access?.days_left ?? 0) <= 7;
-                const borderCls = isTrial
-                  ? "border-sky-300"
-                  : isSoon
-                    ? "border-amber-300"
-                    : isActive
-                      ? "border-emerald-300"
-                      : "border-rose-300";
-                const iconBoxCls = isTrial
-                  ? "bg-sky-50 text-sky-600"
-                  : isSoon
-                    ? "bg-amber-50 text-amber-600"
-                    : isActive
-                      ? "bg-emerald-50 text-emerald-600"
-                      : "bg-rose-50 text-brand";
-                const wmColorCls = isTrial
-                  ? "text-sky-600"
-                  : isSoon
-                    ? "text-amber-600"
-                    : isActive
-                      ? "text-emerald-600"
-                      : "text-brand";
-                const title = isActive
-                  ? `Paket ${access?.plan_nama} aktif`
-                  : isTrial
-                    ? "Masa coba gratis"
-                    : "Membership Anda sudah berakhir";
-                const detail = isActive
-                  ? access?.expires_at
-                    ? `Sampai ${formatDateID(access.expires_at)} · sisa ${access.days_left} hari${isSoon ? " · segera perpanjang" : ""}`
-                    : "Masa aktif berjalan"
-                  : isTrial
-                    ? access?.expires_at
-                      ? `Berakhir ${formatDateID(access.expires_at)} · sisa ${access.days_left} hari`
-                      : "Coba semua fitur sebelum berlangganan"
-                    : "Transaksi dibatasi sementara sampai paket diperpanjang.";
-
-                return (
-                  <div
-                    className={`relative flex h-full min-h-[92px] items-center gap-3.5 overflow-hidden rounded-2xl border bg-white p-4.5 ${CARD_SHADOW_CLS} ${borderCls}`}
-                  >
-                    <CardWatermark
-                      variant={isActive ? "done" : isTrial ? "clock" : "alert"}
-                      className={`pointer-events-none absolute top-1/2 right-2 h-20 w-20 -translate-y-1/2 select-none opacity-[0.06] ${wmColorCls}`}
-                    />
-                    <span
-                      className={`relative z-10 flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${iconBoxCls}`}
-                    >
-                      {isActive ? (
-                        <CheckCircle2 className="h-6 w-6" />
-                      ) : isTrial ? (
-                        <Clock className="h-6 w-6" />
-                      ) : (
-                        <AlertCircle className="h-6 w-6" />
-                      )}
-                    </span>
-                    <div className="relative z-10 min-w-0 flex-1">
-                      <div className="inline-flex items-center gap-1.5 text-xs font-bold text-brand">
-                        <Building2 className="h-3.5 w-3.5" />
-                        <span className="truncate">{activeOutlet?.name}</span>
-                      </div>
-                      <div className="font-heading text-base font-extrabold text-slate-900">
-                        {title}
-                      </div>
-                      <div className="mt-0.5 text-xs font-medium text-slate-500">{detail}</div>
-                    </div>
-                  </div>
-                );
-              })()}
+            <MotionCard index={0} className="lg:col-span-8">
+              <SubscriptionStatusCard
+                access={access}
+                outletName={activeOutlet?.name ?? ""}
+                onChoosePlan={() =>
+                  document.getElementById("pilih-paket")?.scrollIntoView({ behavior: "smooth", block: "start" })
+                }
+              />
             </MotionCard>
 
-            {/* Saldo Owner / Wallet Ringkas + Watermark */}
-            <MotionCard index={1} className="lg:col-span-5">
+            <MotionCard index={1} className="lg:col-span-4">
               <div
-                className={`relative flex h-full min-h-[92px] items-center justify-between gap-3 overflow-hidden rounded-2xl border border-slate-200/85 bg-white p-4.5 ${CARD_SHADOW_CLS}`}
+                className={`relative flex h-full flex-col justify-between gap-5 overflow-hidden rounded-3xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-5 ${CARD_SHADOW_CLS}`}
               >
-                <CardWatermark
-                  variant="wallet"
-                  className="pointer-events-none absolute top-1/2 right-2 h-20 w-20 -translate-y-1/2 select-none text-slate-900 opacity-[0.045]"
-                />
-                <div className="relative z-10 flex min-w-0 items-center gap-3">
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
-                    <Wallet className="h-5 w-5" />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-[11px] font-bold text-slate-500">Saldo Owner</div>
-                    <div className="truncate font-heading text-lg font-extrabold tabular-nums text-slate-900">
-                      {formatRp(walletBalance)}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setWalletDrawerOpen(true)}
-                      className="cursor-pointer text-[11px] font-bold text-emerald-700 hover:underline"
-                    >
-                      Lihat mutasi ›
-                    </button>
+                <div>
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white">
+                      <Wallet className="h-5 w-5" />
+                    </span>
+                    <span className="text-[13px] font-bold text-slate-700">Saldo Owner</span>
                   </div>
+                  <div className="mt-3.5 truncate font-heading text-[28px] leading-tight font-extrabold tabular-nums text-slate-900">
+                    {formatRp(walletBalance)}
+                  </div>
+                  <p className="mt-1 text-xs font-medium text-slate-500">Bisa dipakai untuk membayar paket.</p>
                 </div>
-
-                <button
-                  type="button"
-                  disabled={!canManage}
-                  onClick={() => setTopupOpen(true)}
-                  className="relative z-10 inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-50"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Top Up
-                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={!canManage}
+                    onClick={() => setTopupOpen(true)}
+                    className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white transition hover:bg-emerald-700 active:scale-[0.98] disabled:opacity-50"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Top Up
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWalletDrawerOpen(true)}
+                    className="min-h-10 cursor-pointer rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 transition hover:border-emerald-300 active:scale-[0.98]"
+                  >
+                    Lihat Mutasi
+                  </button>
+                </div>
               </div>
             </MotionCard>
           </section>
 
-          {/* Strip Order Menunggu Tindakan (Ringkas 1 baris per order) */}
+          {/* Pembayaran yang masih perlu ditindaklanjuti */}
           {openOrders.length > 0 && (
-            <MotionSection delay={0.05} className="space-y-2">
-              {openOrders.map((o) => {
-                const st = orderStatusMeta(o.status);
-                const isTopup = o.kind === "TOPUP";
-                return (
-                  <button
-                    key={o.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveOrder(o);
-                      setProofFile(null);
-                      setProofNote("");
-                    }}
-                    className={`flex w-full cursor-pointer flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/90 bg-amber-50/55 px-4 py-2.5 text-left text-xs transition hover:border-amber-300 ${CARD_SHADOW_CLS}`}
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className={`inline-flex rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${st.cls}`}>
-                        {st.label}
-                      </span>
-                      <span className="font-extrabold text-slate-900">
-                        {isTopup
-                          ? `Top Up Saldo (${o.method === "MANUAL" ? "Transfer" : "Duitku"})`
-                          : `${o.kind === "UPGRADE" ? "Upgrade" : "Paket"} ${planNameOf(o.plan_code)}${o.duration_months > 0 ? ` · ${o.duration_months} bln` : ""}`}
-                      </span>
-                      <span className="font-bold tabular-nums text-brand">
-                        {formatRp(o.amount)}
-                      </span>
-                      <span className="font-mono text-[11px] font-semibold text-slate-500">
-                        {o.id}
-                      </span>
-                    </div>
-                    <span className="rounded-lg border border-amber-200 bg-white px-3 py-1 font-bold text-slate-800">
-                      Lanjutkan
-                    </span>
-                  </button>
-                );
-              })}
+            <MotionSection delay={0.05} className="space-y-2.5">
+              {openOrders.map((o) => (
+                <PaymentNotice
+                  key={o.id}
+                  title={
+                    o.kind === "TOPUP"
+                      ? `Top Up Saldo (${o.method === "MANUAL" ? "Transfer" : "Duitku"})`
+                      : `${o.kind === "UPGRADE" ? "Upgrade" : "Paket"} ${planNameOf(o.plan_code)}${o.duration_months > 0 ? ` · ${o.duration_months} bln` : ""}`
+                  }
+                  orderId={o.id}
+                  amount={o.amount}
+                  status={o.status}
+                  manual={o.method === "MANUAL"}
+                  rejectReason={o.reject_reason}
+                  expiresAt={o.expires_at}
+                  onOpen={() => {
+                    setActiveOrder(o);
+                    setProofFile(null);
+                    setProofNote("");
+                  }}
+                />
+              ))}
             </MotionSection>
           )}
 
           {/* Upgrade Paket Anda — Nuansa Logam Identik Mobile */}
           {plans.length > 0 && selectedPlan && (
             <MotionSection delay={0.08} className="space-y-4">
-              <div>
+              <div id="pilih-paket" className="scroll-mt-24">
                 <h2 className="font-heading text-lg font-extrabold text-slate-900">
-                  Upgrade Paket Anda
+                  {access?.status === "ACTIVE" ? "Perpanjang atau Ganti Paket" : "Pilih Paket Langganan"}
                 </h2>
                 <p className="text-xs font-medium text-slate-500">
                   {minDuration > 1
@@ -921,8 +844,12 @@ export default function MembershipClient() {
                       <span>{p.nama}</span>
                       {isCur && (
                         <span
-                          className={`h-2 w-2 rounded-full ${isSel ? "bg-white" : "bg-emerald-500"}`}
-                        />
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold tracking-normal normal-case ${
+                            isSel ? "bg-black/25 text-white" : "bg-emerald-100 text-emerald-700"
+                          }`}
+                        >
+                          Paket Anda
+                        </span>
                       )}
                     </button>
                   );
@@ -1395,6 +1322,8 @@ export default function MembershipClient() {
         )}
       </AnimatePresence>
 
+      <PlanActiveDialog activation={activation} onClose={() => setActivation(null)} />
+
       {/* Modal Top Up Saldo (komponen reusable bersama Dashboard) */}
       <SubscriptionQuickModal
         open={topupOpen}
@@ -1608,7 +1537,7 @@ export default function MembershipClient() {
                     onClick={() => void handleRefreshOrder(activeOrder)}
                     className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-800 hover:border-brand/40"
                   >
-                    <RefreshCw className={`h-3.5 w-3.5 ${orderBusy ? "animate-spin" : ""}`} />
+                    <RefreshCw className={`h-4 w-4 ${orderBusy ? "animate-spin" : ""}`} />
                     Cek Status
                   </button>
                 </div>

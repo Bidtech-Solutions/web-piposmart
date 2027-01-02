@@ -5,7 +5,8 @@ import { verifyDashboardOrigin } from "@/lib/dashboard/csrf";
 import { handleDemoApiRequest, isDemoModeEnabled, isDemoToken } from "@/lib/dashboard/demo";
 import {
   clearSessionCookieOnResponse,
-  readDashboardSession,
+  isSessionIdle,
+  readStoredSession,
   setSessionCookieOnResponse,
   shouldRefreshSession,
   type ApiEnv,
@@ -68,8 +69,8 @@ async function handleProxy(req: NextRequest, context: { params: Promise<{ path: 
     return NextResponse.json({ status: false, message: "Endpoint tidak diizinkan" }, { status: 404 });
   }
 
-  // Dashboard web hanya membaca daftar metode pembayaran; mengubahnya tetap di app.
-  if (relPath.startsWith("payment-methods") && req.method !== "GET") {
+  // Dashboard web hanya membaca metode pembayaran dan role; mengubahnya tetap di app.
+  if (/^(payment-methods|roles)(\/|$)/.test(relPath) && req.method !== "GET") {
     return NextResponse.json({ status: false, message: "Metode tidak diizinkan" }, { status: 405 });
   }
 
@@ -82,11 +83,18 @@ async function handleProxy(req: NextRequest, context: { params: Promise<{ path: 
   let refreshedToken: string | null = null;
 
   if (!publicRoute) {
-    const session = await readDashboardSession();
+    const session = await readStoredSession();
     if (!session) {
       const res = NextResponse.json({ status: false, message: "Sesi berakhir. Silakan login kembali." }, { status: 401 });
       clearSessionCookieOnResponse(res);
       return res;
+    }
+    // Cookie dibiarkan: /auth/idle-logout masih perlu token untuk mencabut sesi di API.
+    if (await isSessionIdle()) {
+      return NextResponse.json(
+        { status: false, code: "SESSION_IDLE", message: "Sesi berakhir karena lama tidak aktif. Silakan login kembali." },
+        { status: 401 },
+      );
     }
     activeToken = session.token;
     activeApiEnv = session.apiEnv === "dev" ? "dev" : "prod";

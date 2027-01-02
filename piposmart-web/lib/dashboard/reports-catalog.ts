@@ -87,7 +87,7 @@ export const REPORT_CATALOG: ReportCatalogItem[] = [
     shortLabel: "Keuntungan",
     title: "Laporan Keuntungan",
     tone: "emerald",
-    allowed: (u) => canAny(u, "laporan", ["read_keuntungan", "read_profit_loss"]),
+    allowed: (u) => canAccess(u, "laporan", "read_keuntungan"),
   },
 
   // Grup 2: Laporan Usaha — Transaksi & Pelanggan
@@ -97,7 +97,7 @@ export const REPORT_CATALOG: ReportCatalogItem[] = [
     shortLabel: "Semua Transaksi",
     title: "Semua Transaksi",
     tone: "blue",
-    allowed: (u) => canAccess(u, "laporan", "read_transaction") || canAccess(u, "transaksi", "read"),
+    allowed: (u) => canAccess(u, "laporan", "read_transaction"),
   },
   {
     slug: "layanan",
